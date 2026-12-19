@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { BookOpen, Sparkles, Download, Layers, Layout, ChevronLeft, ChevronRight, Loader2, MessageSquare, Image, Award } from 'lucide-react';
-import { API_BASE, resolveAssetUrl } from '../utils/api';
+import { BookOpen, Sparkles, Download, ChevronLeft, ChevronRight, Loader2 } from 'lucide-react';
+import { API_BASE, apiFetch, getErrorMessage, resolveAssetUrl } from '../utils/api';
+import { ApiErrorNotice } from './ApiErrorNotice';
 
 interface Panel {
     panel_index: number;
@@ -37,18 +38,18 @@ export const GraphicNovelStudio: React.FC<GraphicNovelStudioProps> = ({ projectI
     const [pages, setPages] = useState<Page[]>([]);
     const [currentPageIndex, setCurrentPageIndex] = useState<number>(0);
     const [loading, setLoading] = useState(true);
-    const [exporting, setExporting] = useState(false);
+    const [loadError, setLoadError] = useState<string | null>(null);
 
     useEffect(() => {
         const fetchLayouts = async () => {
             try {
-                const resp = await fetch(`${API_BASE}/graphic-novel/layouts`);
-                if (resp.ok) {
-                    const data = await resp.json();
-                    setLayouts(data.layouts || []);
-                }
+                const resp = await apiFetch(`${API_BASE}/graphic-novel/layouts`);
+                if (!resp.ok) throw new Error(`Layout request failed (HTTP ${resp.status})`);
+                const data = await resp.json();
+                setLayouts(data.layouts || []);
             } catch (e) {
                 console.error('Layouts fetch error', e);
+                setLoadError(`Unable to load graphic novel layouts. ${getErrorMessage(e)}`);
             }
         };
         fetchLayouts();
@@ -62,15 +63,16 @@ export const GraphicNovelStudio: React.FC<GraphicNovelStudioProps> = ({ projectI
 
         const fetchPages = async () => {
             setLoading(true);
+            setLoadError(null);
             try {
-                const resp = await fetch(`${API_BASE}/projects/${projectId}/graphic-novel/pages?layout=${selectedLayout}`);
-                if (resp.ok) {
-                    const data = await resp.json();
-                    setPages(data.pages || []);
-                    setCurrentPageIndex(0);
-                }
+                const resp = await apiFetch(`${API_BASE}/projects/${projectId}/graphic-novel/pages?layout=${selectedLayout}`);
+                if (!resp.ok) throw new Error(`Page request failed (HTTP ${resp.status})`);
+                const data = await resp.json();
+                setPages(data.pages || []);
+                setCurrentPageIndex(0);
             } catch (e) {
                 console.error('Pages fetch error', e);
+                setLoadError(`Unable to load graphic novel pages. ${getErrorMessage(e)}`);
             } finally {
                 setLoading(false);
             }
@@ -94,7 +96,7 @@ export const GraphicNovelStudio: React.FC<GraphicNovelStudioProps> = ({ projectI
             <div className="text-center py-24 space-y-4">
                 <BookOpen className="w-16 h-16 text-slate-700 mx-auto" />
                 <h3 className="text-xl font-bold text-white">No Project Selected</h3>
-                <p className="text-sm text-slate-500 max-w-md mx-auto">
+                <p className="text-sm text-slate-400 max-w-md mx-auto">
                     Please select a project from the Projects Hub to open the Graphic Novel Creation Studio.
                 </p>
             </div>
@@ -105,6 +107,8 @@ export const GraphicNovelStudio: React.FC<GraphicNovelStudioProps> = ({ projectI
 
     return (
         <div className="space-y-6 max-w-7xl mx-auto animate-in fade-in duration-500">
+            {loadError && <ApiErrorNotice message={loadError} />}
+
             {/* Header & Controls */}
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div>

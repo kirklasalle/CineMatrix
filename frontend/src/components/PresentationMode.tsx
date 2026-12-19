@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Maximize2, Minimize2, ChevronLeft, ChevronRight, X, Volume2, Film, Sparkles, Play, Pause, SkipBack, SkipForward, Sliders } from 'lucide-react';
+import { Maximize2, Minimize2, ChevronLeft, ChevronRight, X, Film, Sparkles, Play, Pause } from 'lucide-react';
 import { API_BASE } from '../utils/api';
 
 interface Frame {
@@ -7,12 +7,11 @@ interface Frame {
     scene_number: number;
     heading: string;
     description: string;
-    intensity_score: number;
-    intensity_type: string;
-    moment_summary: string;
-    image_path?: string;
-    camera_shot_type?: string;
-    audio_mood?: string;
+    intensity_score?: number;
+    intensity_type?: string;
+    moment_summary?: string;
+    image_path?: string | null;
+    shot_type?: string;
 }
 
 interface PresentationModeProps {
@@ -207,7 +206,7 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
                                         SCENE {currentFrame.scene_number}
                                     </span>
                                     <span className="text-xs font-bold text-white font-mono">
-                                        {currentFrame.camera_shot_type || 'Widescreen Master'}
+                                        {currentFrame.shot_type || 'Widescreen Master'}
                                     </span>
                                 </div>
                                 <span className="text-xs font-bold text-indigo-400">

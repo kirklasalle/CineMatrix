@@ -12,12 +12,17 @@ import subprocess
 import shutil
 import json
 import time
+import hashlib
+import zipfile
+from datetime import datetime, timezone
 
 ROOT_DIR = os.path.dirname(os.path.abspath(__file__))
 FRONTEND_DIR = os.path.join(ROOT_DIR, "frontend")
 FRONTEND_DIST = os.path.join(FRONTEND_DIR, "dist")
 BACKEND_DIR = os.path.join(ROOT_DIR, "backend")
 DIST_RELEASE_DIR = os.path.join(ROOT_DIR, "dist_release")
+RELEASE_ARCHIVE = os.path.join(ROOT_DIR, "CineMatrix-Studio.zip")
+SOURCE_DATE_EPOCH_DEFAULT = 315532800
 EXCLUDED_BACKEND_DIRS = {"__pycache__", ".pytest_cache", "logs", "tests", "test_scripts"}
 EXCLUDED_BACKEND_SUFFIXES = {".db", ".sqlite", ".sqlite3", ".log", ".pyc", ".key"}
 
@@ -30,6 +35,84 @@ def read_app_version() -> str:
     if not match:
         raise RuntimeError("APP_VERSION not found in backend/main.py")
     return match.group(1)
+
+
+def source_date_epoch() -> int:
+    """Return the deterministic timestamp used in release metadata and ZIP entries."""
+    raw_epoch = os.environ.get("SOURCE_DATE_EPOCH", str(SOURCE_DATE_EPOCH_DEFAULT))
+    try:
+        epoch = int(raw_epoch)
+    except ValueError as exc:
+        raise ValueError("SOURCE_DATE_EPOCH must be an integer Unix timestamp") from exc
+    if epoch < 0:
+        raise ValueError("SOURCE_DATE_EPOCH cannot be negative")
+    try:
+        timestamp = datetime.fromtimestamp(epoch, timezone.utc)
+    except (OSError, OverflowError, ValueError) as exc:
+        raise ValueError("SOURCE_DATE_EPOCH is outside the supported timestamp range") from exc
+    if timestamp.year > 2107:
+        raise ValueError("SOURCE_DATE_EPOCH cannot be later than 2107 for ZIP compatibility")
+    return epoch
+
+
+def create_reproducible_archive(source_dir: str, archive_path: str) -> str:
+    """Create a stable ZIP from file contents, independent of filesystem order and mtimes."""
+    if not os.path.isdir(source_dir):
+        raise FileNotFoundError(f"Release directory not found: {source_dir}")
+
+    timestamp = datetime.fromtimestamp(source_date_epoch(), timezone.utc)
+    zip_datetime = (
+        max(timestamp.year, 1980),
+        timestamp.month if timestamp.year >= 1980 else 1,
+        timestamp.day if timestamp.year >= 1980 else 1,
+        timestamp.hour if timestamp.year >= 1980 else 0,
+        timestamp.minute if timestamp.year >= 1980 else 0,
+        timestamp.second - timestamp.second % 2 if timestamp.year >= 1980 else 0,
+    )
+    temporary_path = archive_path + ".tmp"
+    try:
+        with zipfile.ZipFile(
+            temporary_path,
+            "w",
+            compression=zipfile.ZIP_DEFLATED,
+            compresslevel=9,
+        ) as archive:
+            file_paths = []
+            for directory, subdirectories, filenames in os.walk(source_dir):
+                subdirectories.sort()
+                for filename in sorted(filenames):
+                    source_path = os.path.join(directory, filename)
+                    if os.path.islink(source_path):
+                        continue
+                    file_paths.append(source_path)
+            for source_path in sorted(
+                file_paths,
+                key=lambda path: os.path.relpath(path, source_dir).replace(os.sep, "/"),
+            ):
+                relative_path = os.path.relpath(source_path, source_dir).replace(os.sep, "/")
+                entry = zipfile.ZipInfo(relative_path, date_time=zip_datetime)
+                entry.create_system = 3
+                entry.external_attr = (0o100644 & 0xFFFF) << 16
+                entry.compress_type = zipfile.ZIP_DEFLATED
+                with open(source_path, "rb") as source_file:
+                    archive.writestr(entry, source_file.read(), compresslevel=9)
+        os.replace(temporary_path, archive_path)
+    finally:
+        if os.path.exists(temporary_path):
+            os.remove(temporary_path)
+    return archive_path
+
+
+def write_sha256_sidecar(archive_path: str) -> str:
+    """Write a standard SHA-256 checksum file for a release archive."""
+    digest = hashlib.sha256()
+    with open(archive_path, "rb") as archive_file:
+        for chunk in iter(lambda: archive_file.read(1024 * 1024), b""):
+            digest.update(chunk)
+    sidecar_path = archive_path + ".sha256"
+    with open(sidecar_path, "w", encoding="ascii", newline="\n") as sidecar:
+        sidecar.write(f"{digest.hexdigest()}  {os.path.basename(archive_path)}\n")
+    return sidecar_path
 
 
 def backend_copy_ignore(directory: str, entries: list[str]) -> set[str]:
@@ -119,6 +202,7 @@ def assemble_release_package():
     # 3. Copy Launchers and Documentation
     shutil.copy2(os.path.join(ROOT_DIR, "desktop_launcher.py"), DIST_RELEASE_DIR)
     shutil.copy2(os.path.join(ROOT_DIR, "start_cinematrix.bat"), DIST_RELEASE_DIR)
+    shutil.copy2(os.path.join(ROOT_DIR, "start_cinematrix.sh"), DIST_RELEASE_DIR)
     if os.path.exists(os.path.join(ROOT_DIR, "SCREENWRITER_ONBOARDING_GUIDE.md")):
         shutil.copy2(os.path.join(ROOT_DIR, "SCREENWRITER_ONBOARDING_GUIDE.md"), DIST_RELEASE_DIR)
 
@@ -127,15 +211,17 @@ def assemble_release_package():
         "product_name": "CineMatrix Studio",
         "version": read_app_version(),
         "channel": "Early Adopter Creator Desktop Release",
-        "built_at": time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime()),
+        "source_date_epoch": source_date_epoch(),
         "founder": "Kirk LaSalle",
         "nle_standards": ["Avid Media Composer", "Adobe Premiere Pro", "DaVinci Resolve"],
         "governance": "Kirk LaSalle Permanent Active Directives"
     }
-    with open(os.path.join(DIST_RELEASE_DIR, "version_manifest.json"), "w") as f:
-        json.dump(manifest, f, indent=2)
+    with open(os.path.join(DIST_RELEASE_DIR, "version_manifest.json"), "w", encoding="utf-8", newline="\n") as f:
+        json.dump(manifest, f, indent=2, sort_keys=True)
+        f.write("\n")
 
     print(f"  ✔ Release package assembled successfully at: {DIST_RELEASE_DIR}")
+
 
 def main():
     print("=" * 70)
@@ -146,10 +232,14 @@ def main():
     build_frontend()
     verify_backend_integrity()
     assemble_release_package()
+    create_reproducible_archive(DIST_RELEASE_DIR, RELEASE_ARCHIVE)
+    checksum_path = write_sha256_sidecar(RELEASE_ARCHIVE)
     duration = time.time() - start_time
     print()
     print("=" * 70)
     print(f"BUILD COMPLETE: CineMatrix Studio v{read_app_version()} packaged in {duration:.1f}s!")
+    print(f"  Archive: {RELEASE_ARCHIVE}")
+    print(f"  SHA-256: {checksum_path}")
     print("=" * 70)
 
 if __name__ == "__main__":

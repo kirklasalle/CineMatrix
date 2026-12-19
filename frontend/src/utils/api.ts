@@ -7,6 +7,21 @@ export const API_BASE = (import.meta.env.VITE_API_URL as string) || 'http://127.
 let _sessionToken: string | null = null;
 let _tokenPromise: Promise<string | null> | null = null;
 
+export class ApiError extends Error {
+    constructor(
+        message: string,
+        public readonly status: number,
+    ) {
+        super(message);
+        this.name = 'ApiError';
+    }
+}
+
+export function getErrorMessage(error: unknown): string {
+    if (error instanceof Error) return error.message;
+    return typeof error === 'string' ? error : 'An unexpected error occurred.';
+}
+
 /**
  * Resolve relative backend asset paths (e.g. `/static/images/...`, `/static/videos/...`)
  * against API_BASE while leaving `data:` URIs and absolute `http(s):` URLs untouched.
@@ -90,4 +105,26 @@ export async function apiFetch(input: string, init: RequestInit = {}): Promise<R
         }
     }
     return first.resp;
+}
+
+export async function apiFetchJson<T>(input: string, init: RequestInit = {}): Promise<T> {
+    const response = await apiFetch(input, init);
+    if (!response.ok) {
+        const bodyText = await response.text();
+        let message = `Request failed (HTTP ${response.status})`;
+        if (bodyText) {
+            try {
+                const body: unknown = JSON.parse(bodyText);
+                if (typeof body === 'object' && body !== null && 'detail' in body && typeof body.detail === 'string') {
+                    message = body.detail;
+                } else {
+                    message = bodyText;
+                }
+            } catch {
+                message = bodyText;
+            }
+        }
+        throw new ApiError(message, response.status);
+    }
+    return await response.json() as T;
 }

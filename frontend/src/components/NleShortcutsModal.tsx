@@ -1,5 +1,5 @@
 import React from 'react';
-import { Clapperboard, X, Command, Film, Sparkles, Sliders, Play, SkipBack, SkipForward, Pause, BookOpen, Mic, Users, Settings } from 'lucide-react';
+import { Clapperboard, X, Command, Film, Sparkles, Sliders, Play, BookOpen, Mic, Users, Settings } from 'lucide-react';
 
 interface NleShortcutsModalProps {
   isOpen: boolean;

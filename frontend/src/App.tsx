@@ -1,5 +1,5 @@
-import { useState, useEffect } from 'react'
-import { Layout, Clapperboard, Settings, Database, Wand2, Plus, Bug, Copy, Users, Film, Trash2, Calendar, FileText, Download, Sparkles, Layers, ArrowRight, BookOpen, Activity, Mic, Power, CheckCircle, RefreshCw, Keyboard } from 'lucide-react'
+import { useState, useEffect, useCallback } from 'react'
+import { Clapperboard, Settings, Plus, Bug, Users, Film, Sparkles, Layers, ArrowRight, BookOpen, Mic, Power, CheckCircle, Keyboard } from 'lucide-react'
 import { ScriptUploader } from './components/ScriptUploader'
 import { Configuration } from './components/Configuration'
 import { StoryboardGallery } from './components/StoryboardGallery'
@@ -11,29 +11,21 @@ import { ExampleScriptsHub, ExampleScriptMeta } from './components/ExampleScript
 import { ShutdownModal } from './components/ShutdownModal'
 import { NleShortcutsModal } from './components/NleShortcutsModal'
 import { ProductionPipelineRail, PipelineStageView } from './components/ProductionPipelineRail'
+import { ApiErrorNotice } from './components/ApiErrorNotice'
+import { ProjectCard } from './components/ProjectCard'
 import { useNleKeyboardShortcuts, StudioView } from './hooks/useNleKeyboardShortcuts'
-import { API_BASE, apiFetch } from './utils/api'
-
-interface SavedProject {
-    id: string;
-    name: string;
-    description: string;
-    created_at: string;
-    scene_count: number;
-    frame_count: number;
-    character_count: number;
-    script_filename?: string;
-    script_format?: string;
-}
+import { API_BASE, apiFetch, apiFetchJson, getErrorMessage } from './utils/api'
+import { ProviderConfig, SavedProject } from './types'
 
 function App() {
     const [view, setView] = useState<'home' | 'config' | 'upload' | 'gallery' | 'characters' | 'story_doctor' | 'table_read' | 'graphic_novel' | 'examples'>('home');
     const [projectId, setProjectId] = useState<string | null>(null);
     const [focusedSceneNumber, setFocusedSceneNumber] = useState<number | undefined>(undefined);
-    const [config, setConfig] = useState<any>(null);
+    const [config, setConfig] = useState<ProviderConfig | null>(null);
     const [projects, setProjects] = useState<SavedProject[]>([]);
     const [loadingProjects, setLoadingProjects] = useState(false);
-    const [kbStats, setKbStats] = useState<any>(null);
+    const [projectLoadError, setProjectLoadError] = useState<string | null>(null);
+    const [globalErrors, setGlobalErrors] = useState<string[]>([]);
 
     // Shutdown State
     const [showShutdownModal, setShowShutdownModal] = useState(false);
@@ -61,8 +53,6 @@ function App() {
     // Fetch active provider config and project list
     useEffect(() => {
         loadConfig();
-        loadProjects();
-        loadKbStats();
     }, []);
 
     // Refresh projects whenever navigating home
@@ -74,58 +64,42 @@ function App() {
 
     const loadConfig = async () => {
         try {
-            const resp = await fetch(`${API_BASE}/providers/config`);
-            if (resp.ok) {
-                const data = await resp.json();
-                if (data) setConfig(data);
-            }
-        } catch (e) {
-            console.error('Failed to load initial config', e);
+            const data = await apiFetchJson<ProviderConfig | null>('/providers/config');
+            if (data) setConfig(data);
+        } catch (error: unknown) {
+            const message = getErrorMessage(error);
+            console.error('Failed to load initial config', error);
+            setGlobalErrors(prev => [...prev, `Configuration could not be loaded: ${message}`].slice(-20));
         }
     };
 
     const loadProjects = async () => {
         setLoadingProjects(true);
+        setProjectLoadError(null);
         try {
-            const resp = await fetch(`${API_BASE}/projects`);
-            if (resp.ok) {
-                const data = await resp.json();
-                setProjects(Array.isArray(data) ? data : []);
-            }
-        } catch (e) {
-            console.error('Failed to load projects', e);
+            setProjects(await apiFetchJson<SavedProject[]>('/projects'));
+        } catch (error: unknown) {
+            const message = getErrorMessage(error);
+            console.error('Failed to load projects', error);
+            setProjectLoadError(message);
         } finally {
             setLoadingProjects(false);
         }
     };
 
-    const loadKbStats = async () => {
-        try {
-            const resp = await fetch(`${API_BASE}/knowledge/stats`);
-            if (resp.ok) {
-                setKbStats(await resp.json());
-            }
-        } catch (e) {
-            console.error('Failed to load KB stats', e);
-        }
-    };
-
     const handleCreateProject = async () => {
         try {
-            const resp = await apiFetch('/projects', {
+            const data = await apiFetchJson<{ id: string }>('/projects', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ name: 'New Storyboard Project', description: 'AI Screenplay Analysis' })
             });
-            if (!resp.ok) {
-                throw new Error(`Project creation failed (HTTP ${resp.status})`);
-            }
-            const data = await resp.json();
             setProjectId(data.id);
             setView('upload');
-        } catch (e: any) {
-            console.error(e);
-            setGlobalErrors(prev => [...prev, `${new Date().toLocaleTimeString()}: Could not create project — ensure CineMatrix backend is running.`].slice(-20));
+        } catch (error: unknown) {
+            const message = getErrorMessage(error);
+            console.error('Failed to create project', error);
+            setGlobalErrors(prev => [...prev, `Could not create project: ${message}`].slice(-20));
         }
     };
 
@@ -146,16 +120,20 @@ function App() {
                 if (projectId === id) {
                     setProjectId(null);
                 }
+            } else {
+                throw new Error(`Project deletion failed (HTTP ${resp.status})`);
             }
-        } catch (err) {
-            console.error('Failed to delete project', err);
+        } catch (error: unknown) {
+            const message = getErrorMessage(error);
+            console.error('Failed to delete project', error);
+            setGlobalErrors(prev => [...prev, `Could not delete project: ${message}`].slice(-20));
         }
     };
 
     const handleExportDirectPdf = async (id: string, projectName: string, e: React.MouseEvent) => {
         e.stopPropagation();
         try {
-            const resp = await fetch(`${API_BASE}/projects/${id}/export/storyboard.pdf`);
+            const resp = await apiFetch(`${API_BASE}/projects/${id}/export/storyboard.pdf`);
             if (!resp.ok) {
                 alert('No storyboard frames generated yet for this project.');
                 return;
@@ -169,12 +147,14 @@ function App() {
             a.click();
             a.remove();
             window.URL.revokeObjectURL(url);
-        } catch (err) {
-            console.error('Direct PDF export error', err);
+        } catch (error: unknown) {
+            const message = getErrorMessage(error);
+            console.error('Direct PDF export error', error);
+            setGlobalErrors(prev => [...prev, `PDF export failed: ${message}`].slice(-20));
         }
     };
 
-    const handleUploadSuccess = (id: string) => {
+    const handleUploadSuccess = (_id: string) => {
         setView('gallery');
         loadProjects();
     };
@@ -187,7 +167,7 @@ function App() {
         loadProjects();
     };
 
-    const handleConfigSave = (newConfig: any) => {
+    const handleConfigSave = useCallback((newConfig: ProviderConfig | null) => {
         if (!newConfig) {
             setConfig(null);
             return;
@@ -195,12 +175,9 @@ function App() {
         // SECURITY (SEC-04): Never retain plaintext API keys in root App state.
         const { api_key: _redacted, ...safeConfig } = newConfig;
         setConfig({ ...safeConfig, api_key: '' });
-    };
+    }, []);
 
     // Global Debug State
-    const [showDebugPanel, setShowDebugPanel] = useState(false);
-    const [globalErrors, setGlobalErrors] = useState<string[]>([]);
-
     useEffect(() => {
         const errorHandler = (e: ErrorEvent) => {
             setGlobalErrors(prev => [...prev, `${new Date().toLocaleTimeString()}: ${e.message}`].slice(-20));
@@ -209,7 +186,7 @@ function App() {
         return () => window.removeEventListener('error', errorHandler);
     }, []);
 
-    const copyDebugInfo = () => {
+    const copyDebugInfo = async () => {
         const sanitizedConfig = config
             ? { ...config, api_key: config.has_api_key ? '[REDACTED]' : '' }
             : null;
@@ -223,8 +200,13 @@ function App() {
             errors: globalErrors,
             localStorage: Object.keys(localStorage)
         };
-        navigator.clipboard.writeText(JSON.stringify(info, null, 2));
-        alert('Debug info copied to clipboard (API keys redacted)!');
+        try {
+            await navigator.clipboard.writeText(JSON.stringify(info, null, 2));
+            setGlobalErrors(prev => [...prev, 'Debug info copied; API keys were redacted.'].slice(-20));
+        } catch (error: unknown) {
+            const message = getErrorMessage(error);
+            setGlobalErrors(prev => [...prev, `Could not copy debug info: ${message}`].slice(-20));
+        }
     };
 
     // Calculate aggregated stats
@@ -382,7 +364,7 @@ function App() {
                         {/* Top Telemetry & Stats Counters */}
                         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                             <div className="glass-morphism rounded-2xl p-4 border border-white/5 bg-slate-900/40">
-                                <p className="text-[10px] font-black uppercase tracking-widest text-slate-500">Saved Projects</p>
+                                <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">Saved Projects</p>
                                 <p className="text-2xl font-black text-white mt-1">{projects.length}</p>
                             </div>
                             <div className="glass-morphism rounded-2xl p-4 border border-white/5 bg-slate-900/40">
@@ -440,19 +422,27 @@ function App() {
                                 </button>
                             </div>
 
-                            {projects.length === 0 && !loadingProjects ? (
+                            {projectLoadError && (
+                                <ApiErrorNotice
+                                    message={`Unable to load projects. ${projectLoadError}`}
+                                    onRetry={loadProjects}
+                                    retryLabel="Retry project list"
+                                />
+                            )}
+
+                            {projectLoadError ? null : projects.length === 0 && !loadingProjects ? (
                                 <div className="text-center py-20 rounded-3xl border border-dashed border-white/10 bg-slate-900/20 space-y-4">
                                     <Film className="w-12 h-12 text-slate-700 mx-auto" />
                                     <div className="space-y-1">
                                         <h3 className="text-lg font-bold text-white">No Storyboard Projects Yet</h3>
-                                        <p className="text-sm text-slate-500 max-w-sm mx-auto">
+                                        <p className="text-sm text-slate-400 max-w-sm mx-auto">
                                             Upload a screenplay or pick any of our 27 sample scripts to begin immediate multi-modal analysis.
                                         </p>
                                     </div>
                                     <div className="flex items-center justify-center gap-3 pt-2">
                                         <button
                                             onClick={() => setView('examples')}
-                                            className="bg-amber-600 hover:bg-amber-700 text-white px-6 py-3 rounded-2xl font-bold transition-all inline-flex items-center gap-2 shadow-lg shadow-amber-600/20"
+                                            className="bg-amber-700 hover:bg-amber-800 text-white px-6 py-3 rounded-2xl font-bold transition-all inline-flex items-center gap-2 shadow-lg shadow-amber-600/20"
                                         >
                                             <Sparkles className="w-4 h-4" />
                                             <span>Pick a Sample Script</span>
@@ -477,88 +467,18 @@ function App() {
                                             <Plus className="w-6 h-6" />
                                         </div>
                                         <h3 className="text-base font-bold text-white">Start New Project</h3>
-                                        <p className="text-xs text-slate-500 mt-1">Upload script or pick from example library</p>
+                                        <p className="text-xs text-slate-400 mt-1">Upload script or pick from example library</p>
                                     </div>
 
                                     {/* Existing Projects */}
-                                    {projects.map((proj) => (
-                                        <div
-                                            key={proj.id}
-                                            onClick={() => handleSelectProject(proj.id, 'gallery')}
-                                            className="glass-morphism rounded-3xl border border-white/5 hover:border-indigo-500/40 bg-slate-900/50 p-6 flex flex-col justify-between cursor-pointer transition-all hover:translate-y-[-2px] group"
-                                        >
-                                            <div className="space-y-3">
-                                                <div className="flex items-start justify-between gap-2">
-                                                    <div className="flex items-center gap-2">
-                                                        <span className="w-2.5 h-2.5 rounded-full bg-indigo-500"></span>
-                                                        <span className="text-[10px] font-black uppercase tracking-widest px-2 py-0.5 rounded-md bg-white/5 text-slate-400">
-                                                            {proj.script_format ? proj.script_format.toUpperCase() : 'SCREENPLAY'}
-                                                        </span>
-                                                    </div>
-                                                    <button
-                                                        onClick={(e) => handleDeleteProject(proj.id, e)}
-                                                        title="Delete Project"
-                                                        className="text-slate-600 hover:text-rose-400 p-1.5 rounded-lg hover:bg-rose-500/10 transition-colors"
-                                                    >
-                                                        <Trash2 className="w-4 h-4" />
-                                                    </button>
-                                                </div>
-
-                                                <div>
-                                                    <h3 className="text-lg font-bold text-white group-hover:text-indigo-300 transition-colors line-clamp-1">
-                                                        {proj.name}
-                                                    </h3>
-                                                    <p className="text-xs text-slate-400 mt-1 line-clamp-2">
-                                                        {proj.description || 'AI analyzed screenplay'}
-                                                    </p>
-                                                </div>
-
-                                                {proj.script_filename && (
-                                                    <div className="flex items-center gap-1.5 text-[11px] text-slate-500 font-mono">
-                                                        <FileText className="w-3.5 h-3.5 text-slate-600" />
-                                                        <span className="truncate">{proj.script_filename}</span>
-                                                    </div>
-                                                )}
-                                            </div>
-
-                                            <div className="pt-4 mt-4 border-t border-white/5 space-y-3">
-                                                {/* Metrics */}
-                                                <div className="grid grid-cols-3 gap-2 text-center">
-                                                    <div className="bg-slate-950/40 rounded-xl p-2">
-                                                        <p className="text-[9px] font-bold text-slate-500 uppercase tracking-wider">Frames</p>
-                                                        <p className="text-sm font-black text-indigo-400">{proj.frame_count || 0}</p>
-                                                    </div>
-                                                    <div className="bg-slate-950/40 rounded-xl p-2">
-                                                        <p className="text-[9px] font-bold text-slate-500 uppercase tracking-wider">Scenes</p>
-                                                        <p className="text-sm font-black text-slate-300">{proj.scene_count || 0}</p>
-                                                    </div>
-                                                    <div className="bg-slate-950/40 rounded-xl p-2">
-                                                        <p className="text-[9px] font-bold text-slate-500 uppercase tracking-wider">Cast</p>
-                                                        <p className="text-sm font-black text-violet-400">{proj.character_count || 0}</p>
-                                                    </div>
-                                                </div>
-
-                                                {/* Action Bar */}
-                                                <div className="flex items-center gap-2 pt-1">
-                                                    <button
-                                                        onClick={() => handleSelectProject(proj.id, 'gallery')}
-                                                        className="flex-1 bg-indigo-600/20 hover:bg-indigo-600/30 text-indigo-300 py-2 rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-1.5 border border-indigo-500/20"
-                                                    >
-                                                        <span>View Gallery</span>
-                                                        <ArrowRight className="w-3 h-3" />
-                                                    </button>
-                                                    {proj.frame_count > 0 && (
-                                                        <button
-                                                            onClick={(e) => handleExportDirectPdf(proj.id, proj.name, e)}
-                                                            title="Direct Download PDF Storyboard"
-                                                            className="p-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl transition-colors border border-white/5"
-                                                        >
-                                                            <Download className="w-4 h-4" />
-                                                        </button>
-                                                    )}
-                                                </div>
-                                            </div>
-                                        </div>
+                                    {projects.map((project) => (
+                                        <ProjectCard
+                                            key={project.id}
+                                            project={project}
+                                            onOpen={(id) => handleSelectProject(id, 'gallery')}
+                                            onDelete={handleDeleteProject}
+                                            onExportPdf={handleExportDirectPdf}
+                                        />
                                     ))}
                                 </div>
                             )}
@@ -631,14 +551,14 @@ function App() {
             <footer className="border-t border-white/5 py-8 mt-auto">
                 <div className="max-w-7xl mx-auto px-4 space-y-4">
                     <div className="text-center py-2 border-b border-white/5">
-                        <blockquote className="text-slate-500 text-xs italic">
+                        <blockquote className="text-slate-400 text-xs italic">
                             &ldquo;Every element is used because the story demands it &mdash; not as a syntax exercise.&rdquo;
                         </blockquote>
-                        <cite className="text-[9px] font-bold uppercase tracking-widest text-indigo-500/60 mt-1 block not-italic">
+                        <cite className="text-[9px] font-bold uppercase tracking-widest text-indigo-300 mt-1 block not-italic">
                             — ACS4.6 &nbsp;&middot;&nbsp; Anthropic Claude Sonnet 4.6
                         </cite>
                     </div>
-                    <div className="flex flex-col md:flex-row items-center justify-between gap-4 text-xs text-slate-600">
+                    <div className="flex flex-col md:flex-row items-center justify-between gap-4 text-xs text-slate-400">
                         <div className="flex items-center gap-2">
                             <Clapperboard className="w-4 h-4 text-indigo-500" />
                             <span className="font-bold text-slate-400">CineMatrix Studio</span>
@@ -674,6 +594,7 @@ function App() {
             <button
                 onClick={copyDebugInfo}
                 title="Copy Debug Info"
+                aria-label="Copy debug information"
                 className="fixed bottom-6 right-6 p-3.5 bg-rose-600 hover:bg-rose-700 rounded-full shadow-2xl transition-all z-50 flex items-center gap-2 group"
             >
                 <Bug className="w-5 h-5 text-white" />
@@ -682,8 +603,18 @@ function App() {
 
             {/* Error Toast */}
             {globalErrors.length > 0 && (
-                <div className="fixed bottom-24 right-6 bg-rose-500/90 text-white p-4 rounded-xl shadow-lg max-w-sm text-sm z-50">
-                    <div className="font-bold mb-2">Recent Errors</div>
+                <div role="status" aria-live="polite" aria-label="Recent application messages" className="fixed bottom-24 right-6 bg-rose-500/90 text-white p-4 rounded-xl shadow-lg max-w-sm text-sm z-50">
+                    <div className="flex items-center justify-between gap-4 font-bold mb-2">
+                        <span>Recent Messages</span>
+                        <button
+                            type="button"
+                            aria-label="Dismiss recent messages"
+                            onClick={() => setGlobalErrors([])}
+                            className="rounded px-2 py-1 hover:bg-white/10"
+                        >
+                            Dismiss
+                        </button>
+                    </div>
                     <div className="space-y-1 max-h-32 overflow-y-auto text-xs">
                         {globalErrors.slice(-5).map((err, i) => (
                             <div key={i} className="opacity-80">{err}</div>

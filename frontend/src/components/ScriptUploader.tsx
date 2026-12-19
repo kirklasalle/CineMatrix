@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
-import { Upload, FileText, CheckCircle, AlertCircle, Shield, BookOpen, Sparkles, ArrowRight, Layers, Cpu } from 'lucide-react';
+import { Upload, FileText, CheckCircle, AlertCircle, Shield, BookOpen, Sparkles, ArrowRight } from 'lucide-react';
 import { apiFetch } from '../utils/api';
-import { ExampleScriptsHub, ExampleScriptMeta } from './ExampleScriptsHub';
+import { ExampleScriptsHub } from './ExampleScriptsHub';
 
 interface ScriptUploaderProps {
     onUploadSuccess: (id: string) => void;

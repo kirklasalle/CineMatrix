@@ -21,7 +21,7 @@ sys.path.insert(0, str(ROOT_DIR / "backend"))
 import desktop_launcher  # type: ignore  # noqa: E402
 import main  # type: ignore  # noqa: E402
 
-SHIPPED_LAUNCH_FILES = ["desktop_launcher.py", "start_cinematrix.bat"]
+SHIPPED_LAUNCH_FILES = ["desktop_launcher.py", "start_cinematrix.bat", "start_cinematrix.sh"]
 
 
 def test_launcher_version_is_single_sourced():
@@ -48,6 +48,14 @@ def test_batch_launcher_needs_python_only():
     assert "requirements.txt" in bat, "first run must install backend dependencies"
     assert "(3, 12) <= sys.version_info[:2] <= (3, 14)" in bat, "Python range must match the verified 3.12-3.14 set"
     assert "py -%%V" in bat, "should prefer supported versions via the py launcher over PATH python"
+
+
+def test_shell_launcher_needs_python_only():
+    script = (ROOT_DIR / "start_cinematrix.sh").read_text(encoding="utf-8")
+    assert "npm" not in script.lower(), "release bundle must not require Node.js / npm"
+    assert "backend/requirements.txt" in script, "first run must install backend dependencies"
+    assert "python3.14 python3.13 python3.12" in script
+    assert 'exec "$VENV_PYTHON" desktop_launcher.py "$@"' in script
 
 
 def test_batch_launcher_uses_crlf_line_endings():

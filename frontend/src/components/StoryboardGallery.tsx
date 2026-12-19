@@ -1,7 +1,9 @@
-import React, { useEffect, useState } from 'react';
-import { Layout, Image as ImageIcon, Wand2, Download, RefreshCw, Loader2, AlertCircle, Activity, CheckCircle2, XCircle, ArrowRight, Sparkles, Info, Zap, Shield, FileSpreadsheet, FileText, Archive, ChevronDown, Video, Play, Square, Film, X, Camera, Maximize2 } from 'lucide-react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Image as ImageIcon, Wand2, Download, RefreshCw, Loader2, AlertCircle, Activity, CheckCircle2, XCircle, ArrowRight, Sparkles, Info, Zap, Shield, FileSpreadsheet, FileText, Archive, ChevronDown, Video, Play, Film, X, Camera, Maximize2 } from 'lucide-react';
 import { PresentationMode } from './PresentationMode';
-import { API_BASE, apiFetch, resolveAssetUrl } from '../utils/api';
+import { API_BASE, apiFetch, getErrorMessage, resolveAssetUrl } from '../utils/api';
+import { ProviderConfig, StoryboardFrame } from '../types';
+import { ApiErrorNotice } from './ApiErrorNotice';
 
 interface Attempt {
     model: string;
@@ -35,15 +37,16 @@ interface ImageStatus {
 
 interface StoryboardGalleryProps {
     projectId: string;
-    config?: any;
+    config?: ProviderConfig | null;
     focusSceneNumber?: number;
 }
 
 export const StoryboardGallery: React.FC<StoryboardGalleryProps> = ({ projectId, config, focusSceneNumber }) => {
-    const [frames, setFrames] = useState<any[]>([]);
+    const [frames, setFrames] = useState<StoryboardFrame[]>([]);
     const [actFilter, setActFilter] = useState<'all' | 'act_1' | 'act_2a' | 'act_2b' | 'act_3'>('all');
     const [status, setStatus] = useState<'idle' | 'generating' | 'success' | 'error'>('idle');
     const [error, setError] = useState<string | null>(null);
+    const [loadError, setLoadError] = useState<string | null>(null);
     const [notification, setNotification] = useState<ImageGenNotification | null>(null);
     const [imageStatus, setImageStatus] = useState<ImageStatus | null>(null);
     const [showModelPanel, setShowModelPanel] = useState(false);
@@ -72,17 +75,6 @@ export const StoryboardGallery: React.FC<StoryboardGalleryProps> = ({ projectId,
         shot?: string;
     } | null>(null);
 
-    // Fetch image status on mount
-    useEffect(() => {
-        fetchImageStatus();
-    }, []);
-
-    useEffect(() => {
-        if (projectId) {
-            loadExistingOrGenerate();
-        }
-    }, [projectId]);
-
     // Auto-dismiss notification after 12 seconds
     useEffect(() => {
         if (notification?.visible) {
@@ -93,14 +85,14 @@ export const StoryboardGallery: React.FC<StoryboardGalleryProps> = ({ projectId,
         }
     }, [notification?.visible]);
 
-    const fetchImageStatus = async () => {
+    const fetchImageStatus = useCallback(async () => {
         try {
-            const resp = await fetch(`${API_BASE}/providers/image-status`);
+            const resp = await apiFetch(`${API_BASE}/providers/image-status`);
             if (resp.ok) {
                 const data = await resp.json();
                 setImageStatus(data);
             }
-        } catch (e) {
+        } catch {
             setImageStatus({
                 ready: false,
                 provider: 'Local Placeholder',
@@ -109,28 +101,40 @@ export const StoryboardGallery: React.FC<StoryboardGalleryProps> = ({ projectId,
                 models_available: [{ name: 'Local Placeholder', status: 'ready', tier: 'local' }]
             });
         }
-    };
+    }, []);
 
-    const loadExistingOrGenerate = async () => {
+    const loadExistingOrGenerate = useCallback(async () => {
+        setLoadError(null);
         setStatus('generating');
         try {
-            const resp = await fetch(`${API_BASE}/projects/${projectId}`);
-            if (resp.ok) {
-                const data = await resp.json();
-                if (data.frames && data.frames.length > 0) {
-                    setFrames(data.frames);
-                    setStatus('success');
-                    fetchImageStatus();
-                    return;
-                }
+            const resp = await apiFetch(`${API_BASE}/projects/${projectId}`);
+            if (!resp.ok) throw new Error(`Project storyboard request failed (HTTP ${resp.status})`);
+            const data = await resp.json();
+            if (data.frames && data.frames.length > 0) {
+                setFrames(data.frames);
+                setStatus('success');
+                fetchImageStatus();
+                return;
             }
         } catch (e) {
-            console.warn("Checking existing project frames failed", e);
+            console.error('Failed to load existing project frames', e);
+            setFrames([]);
+            setLoadError(getErrorMessage(e));
+            setStatus('idle');
+            return;
         }
         // CRIT-06: Never auto-trigger paid LLM/image generation on navigation.
         setFrames([]);
         setStatus('idle');
-    };
+    }, [fetchImageStatus, projectId]);
+
+    useEffect(() => {
+        void fetchImageStatus();
+    }, [fetchImageStatus]);
+
+    useEffect(() => {
+        if (projectId) void loadExistingOrGenerate();
+    }, [projectId, loadExistingOrGenerate]);
 
     const handleBatchGenerateImages = async () => {
         setIsBatchRenderingImages(true);
@@ -164,7 +168,7 @@ export const StoryboardGallery: React.FC<StoryboardGalleryProps> = ({ projectId,
             if (resp.ok) {
                 const data = await resp.json();
                 // Reload updated project frames
-                const pResp = await fetch(`${API_BASE}/projects/${projectId}`);
+                const pResp = await apiFetch(`${API_BASE}/projects/${projectId}`);
                 if (pResp.ok) {
                     const pData = await pResp.json();
                     if (pData.frames) setFrames(pData.frames);
@@ -244,11 +248,12 @@ export const StoryboardGallery: React.FC<StoryboardGalleryProps> = ({ projectId,
             }
 
             if (status === 'generating') setStatus('success');
-        } catch (e: any) {
+        } catch (e: unknown) {
             setStatus('error');
-            setError(e.message === 'Failed to fetch'
+            const message = getErrorMessage(e);
+            setError(message === 'Failed to fetch'
                 ? 'Backend server is unreachable. Please ensure the Storyboard backend is running on port 8000.'
-                : e.message
+                : message
             );
         }
     };
@@ -283,7 +288,7 @@ export const StoryboardGallery: React.FC<StoryboardGalleryProps> = ({ projectId,
     const handleDownloadExport = async (endpoint: string, fallbackName: string, typeName: string) => {
         setExportingType(typeName);
         try {
-            const resp = await fetch(`${API_BASE}/projects/${projectId}/export/${endpoint}`);
+            const resp = await apiFetch(`${API_BASE}/projects/${projectId}/export/${endpoint}`);
             if (!resp.ok) {
                 const err = await resp.json().catch(() => ({}));
                 alert(err.detail || `Failed to export ${typeName}`);
@@ -304,16 +309,16 @@ export const StoryboardGallery: React.FC<StoryboardGalleryProps> = ({ projectId,
             a.click();
             a.remove();
             window.URL.revokeObjectURL(url);
-        } catch (e: any) {
+        } catch (e: unknown) {
             console.error('Export failed', e);
-            alert(`Export failed: ${e.message}`);
+            alert(`Export failed: ${getErrorMessage(e)}`);
         } finally {
             setExportingType(null);
             setShowExportMenu(false);
         }
     };
 
-    const handleGenerateAnimatic = async (frame: any) => {
+    const handleGenerateAnimatic = async (frame: StoryboardFrame) => {
         const motion = frameMotionPresets[frame.id] || frame.motion_preset || 'dolly_in';
         setAnimatingFrameId(frame.id);
         try {
@@ -337,9 +342,9 @@ export const StoryboardGallery: React.FC<StoryboardGalleryProps> = ({ projectId,
                 const err = await resp.json().catch(() => ({}));
                 alert(err.detail || 'Failed to generate animatic video');
             }
-        } catch (e: any) {
+        } catch (e: unknown) {
             console.error('Animatic error', e);
-            alert(`Animatic failed: ${e.message}`);
+            alert(`Animatic failed: ${getErrorMessage(e)}`);
         } finally {
             setAnimatingFrameId(null);
         }
@@ -439,7 +444,6 @@ export const StoryboardGallery: React.FC<StoryboardGalleryProps> = ({ projectId,
     const renderNotification = () => {
         if (!notification || !notification.visible) return null;
 
-        const hasFailures = notification.attempts.some(a => a.status === 'failed');
         const isFallback = notification.modelUsed === 'Pollinations.ai';
 
         return (
@@ -525,6 +529,14 @@ export const StoryboardGallery: React.FC<StoryboardGalleryProps> = ({ projectId,
 
     return (
         <div className="space-y-8 animate-in fade-in duration-700">
+            {loadError && (
+                <ApiErrorNotice
+                    message={`Unable to load storyboard frames. ${loadError}`}
+                    onRetry={() => void loadExistingOrGenerate()}
+                    retryLabel="Retry storyboard loading"
+                />
+            )}
+
             {/* Header */}
             <div className="flex flex-col md:flex-row items-center justify-between gap-6">
                 <div>
@@ -783,7 +795,7 @@ export const StoryboardGallery: React.FC<StoryboardGalleryProps> = ({ projectId,
             )}
 
             {/* Explicit Empty State (CRIT-06 — never auto-spend credits) */}
-            {status === 'idle' && frames.length === 0 && (
+            {status === 'idle' && frames.length === 0 && !loadError && (
                 <div className="py-20 text-center space-y-4 rounded-3xl border border-dashed border-white/10 bg-slate-900/20">
                     <Wand2 className="w-12 h-12 text-indigo-400/70 mx-auto" />
                     <div className="space-y-1">
@@ -868,7 +880,7 @@ export const StoryboardGallery: React.FC<StoryboardGalleryProps> = ({ projectId,
                             <div className="absolute top-3.5 right-3.5 z-20">
                                 <div className="bg-slate-950/80 backdrop-blur-md border border-white/10 text-white text-[10px] font-bold px-2.5 py-1 rounded-lg flex items-center gap-1.5 shadow-md">
                                     <Activity className="w-3 h-3 text-indigo-400" />
-                                    <span>{Math.round(frame.intensity_score * 10)}%</span>
+                                    <span>{Math.round((frame.intensity_score || 0) * 10)}%</span>
                                 </div>
                             </div>
 

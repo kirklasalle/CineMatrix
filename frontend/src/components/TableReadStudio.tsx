@@ -3,7 +3,8 @@ import {
     Mic, Play, Square, Volume2, SkipForward, SkipBack, Loader2,
     Sparkles, Music, Zap, Download, VolumeX
 } from 'lucide-react';
-import { API_BASE, apiFetch } from '../utils/api';
+import { API_BASE, apiFetch, getErrorMessage } from '../utils/api';
+import { ApiErrorNotice } from './ApiErrorNotice';
 
 interface Cue {
     character: string;
@@ -58,6 +59,7 @@ export const TableReadStudio: React.FC<TableReadStudioProps> = ({ projectId, ini
     const [totalScenes, setTotalScenes] = useState<number>(1);
     const [readthrough, setReadthrough] = useState<SceneReadthrough | null>(null);
     const [loading, setLoading] = useState(false);
+    const [loadError, setLoadError] = useState<string | null>(null);
     const [isPlaying, setIsPlaying] = useState(false);
     const [voicePlaybackEnabled, setVoicePlaybackEnabled] = useState(true);
     const [audioEngineLabel, setAudioEngineLabel] = useState<string>('Auto (OpenAI TTS → Local Voice)');
@@ -91,8 +93,8 @@ export const TableReadStudio: React.FC<TableReadStudioProps> = ({ projectId, ini
     // Load Soundstage presets once
     useEffect(() => {
         Promise.all([
-            fetch(`${API_BASE}/audio/score-presets`).then(r => (r.ok ? r.json() : null)),
-            fetch(`${API_BASE}/audio/sfx-presets`).then(r => (r.ok ? r.json() : null)),
+            apiFetch(`${API_BASE}/audio/score-presets`).then(r => (r.ok ? r.json() : null)),
+            apiFetch(`${API_BASE}/audio/sfx-presets`).then(r => (r.ok ? r.json() : null)),
         ])
             .then(([scoreData, sfxData]) => {
                 if (scoreData?.presets) setScorePresets(scoreData.presets);
@@ -104,7 +106,7 @@ export const TableReadStudio: React.FC<TableReadStudioProps> = ({ projectId, ini
     useEffect(() => {
         if (!projectId) return;
         if (!initialSceneNumber) setSceneNumber(1);
-        fetch(`${API_BASE}/projects/${projectId}/scenes`)
+        apiFetch(`${API_BASE}/projects/${projectId}/scenes`)
             .then(r => (r.ok ? r.json() : []))
             .then(list => setTotalScenes(Array.isArray(list) && list.length > 0 ? list.length : 1))
             .catch(() => setTotalScenes(1));
@@ -132,17 +134,18 @@ export const TableReadStudio: React.FC<TableReadStudioProps> = ({ projectId, ini
 
         const fetchScene = async () => {
             setLoading(true);
+            setLoadError(null);
             try {
-                const resp = await fetch(`${API_BASE}/projects/${projectId}/readthrough/scene/${sceneNumber}`);
-                if (resp.ok) {
-                    const data = await resp.json();
-                    setReadthrough(data);
-                    setCurrentTime(0.0);
-                    setActiveCueIndex(0);
-                    activeCueRef.current = 0;
-                }
+                const resp = await apiFetch(`${API_BASE}/projects/${projectId}/readthrough/scene/${sceneNumber}`);
+                if (!resp.ok) throw new Error(`Scene readthrough request failed (HTTP ${resp.status})`);
+                const data = await resp.json();
+                setReadthrough(data);
+                setCurrentTime(0.0);
+                setActiveCueIndex(0);
+                activeCueRef.current = 0;
             } catch (e) {
                 console.error('Table read fetch error', e);
+                setLoadError(getErrorMessage(e));
             } finally {
                 setLoading(false);
             }
@@ -309,7 +312,7 @@ export const TableReadStudio: React.FC<TableReadStudioProps> = ({ projectId, ini
             <div className="text-center py-24 space-y-4">
                 <Mic className="w-16 h-16 text-slate-700 mx-auto" />
                 <h3 className="text-xl font-bold text-white">No Project Selected</h3>
-                <p className="text-sm text-slate-500 max-w-md mx-auto">
+                <p className="text-sm text-slate-400 max-w-md mx-auto">
                     Please select a project from the Projects Hub to launch the Virtual Table Read &amp; Soundstage Studio.
                 </p>
             </div>
@@ -318,6 +321,8 @@ export const TableReadStudio: React.FC<TableReadStudioProps> = ({ projectId, ini
 
     return (
         <div className="space-y-6 max-w-6xl mx-auto animate-in fade-in duration-500">
+            {loadError && <ApiErrorNotice message={`Unable to load the table read. ${loadError}`} />}
+
             {/* Header */}
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div>

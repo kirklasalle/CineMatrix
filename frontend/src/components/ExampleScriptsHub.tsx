@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { Sparkles, BookOpen, Film, Layers, Play, Eye, FileText, Search, Clock, Cpu, Check, ArrowRight, X, RefreshCw } from 'lucide-react';
-import { API_BASE, apiFetch } from '../utils/api';
+import { BookOpen, Eye, FileText, Search, Clock, Cpu, ArrowRight, X, RefreshCw } from 'lucide-react';
+import { API_BASE, apiFetch, getErrorMessage } from '../utils/api';
+import { ApiErrorNotice } from './ApiErrorNotice';
 
 export interface ExampleScriptMeta {
     id: string;
@@ -38,6 +39,7 @@ export const ExampleScriptsHub: React.FC<ExampleScriptsHubProps> = ({
     const [previewContent, setPreviewContent] = useState<string>('');
     const [previewLoading, setPreviewLoading] = useState(false);
     const [launchingId, setLaunchingId] = useState<string | null>(null);
+    const [loadError, setLoadError] = useState<string | null>(null);
 
     useEffect(() => {
         fetchExamples();
@@ -45,14 +47,18 @@ export const ExampleScriptsHub: React.FC<ExampleScriptsHubProps> = ({
 
     const fetchExamples = async () => {
         setLoading(true);
+        setLoadError(null);
         try {
-            const resp = await fetch(`${API_BASE}/examples`);
+            const resp = await apiFetch(`${API_BASE}/examples`);
             if (resp.ok) {
                 const data = await resp.json();
                 setExamples(data);
+            } else {
+                throw new Error(`Request failed (HTTP ${resp.status})`);
             }
         } catch (e) {
             console.error('Failed to fetch example scripts', e);
+            setLoadError(getErrorMessage(e));
         } finally {
             setLoading(false);
         }
@@ -63,14 +69,14 @@ export const ExampleScriptsHub: React.FC<ExampleScriptsHubProps> = ({
         setPreviewScript(example);
         setPreviewLoading(true);
         try {
-            const resp = await fetch(`${API_BASE}/examples/${example.category}/${example.filename}`);
+            const resp = await apiFetch(`${API_BASE}/examples/${example.category}/${example.filename}`);
             if (resp.ok) {
                 const data = await resp.json();
                 setPreviewContent(data.content || 'No text preview available.');
             } else {
                 setPreviewContent('Failed to load script preview.');
             }
-        } catch (err) {
+        } catch {
             setPreviewContent('Error connecting to backend.');
         } finally {
             setPreviewLoading(false);
@@ -179,6 +185,14 @@ export const ExampleScriptsHub: React.FC<ExampleScriptsHubProps> = ({
                     </button>
                 )}
             </div>
+
+            {loadError && (
+                <ApiErrorNotice
+                    message={`Unable to load sample scripts. ${loadError}`}
+                    onRetry={fetchExamples}
+                    retryLabel="Retry sample scripts"
+                />
+            )}
 
             {/* Category Filter Tabs & Search */}
             <div className="flex flex-col md:flex-row items-center justify-between gap-4 border-b border-white/5 pb-4">

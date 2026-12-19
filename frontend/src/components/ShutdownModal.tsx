@@ -32,7 +32,7 @@ export const ShutdownModal: React.FC<ShutdownModalProps> = ({
                 setError('Failed to initiate shutdown from server.');
                 setIsShuttingDown(false);
             }
-        } catch (e: any) {
+        } catch {
             // Even if network drops because server stopped, treat as shutdown complete
             onShutdownComplete();
         }

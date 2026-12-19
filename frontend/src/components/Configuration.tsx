@@ -1,10 +1,18 @@
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useState, useEffect } from 'react';
 import {
     Settings, Key, Globe, Database, Activity, CheckCircle2, AlertCircle, Loader2,
-    Bug, Terminal, Copy, Download, RefreshCw, ChevronDown, ChevronRight, Save,
-    Cpu, Layers, ChevronUp, ExternalLink, Coins, Palette
+    Bug, Terminal, Copy, RefreshCw, ChevronDown, ChevronRight, Save,
+    Coins, Palette
 } from 'lucide-react';
-import { API_BASE, apiFetch } from '../utils/api';
+import { API_BASE, apiFetch, getErrorMessage } from '../utils/api';
+import {
+    parseProviderConfig,
+    parseProviderModels,
+    ProviderBalance,
+    ProviderConfig,
+    ProviderModel,
+    ProviderType,
+} from '../types';
 
 const STORYBOARD_STYLES = [
     { id: 'oscar_prestige', name: 'Oscar-Level Prestige', category: 'Prestige Cinema', desc: 'Lubezki natural light. Deakins master control.' },
@@ -25,18 +33,42 @@ const STORYBOARD_STYLES = [
     { id: 'wong_kar_wai', name: 'Wong Kar-wai Impressionist', category: 'Independent Film', desc: 'Motion blur poetry. Christopher Doyle lens.' },
 ];
 
+const PROVIDERS: { id: ProviderType; name: string; desc: string }[] = [
+    { id: 'openai', name: 'OpenAI', desc: 'GPT & DALL-E' },
+    { id: 'anthropic', name: 'Anthropic', desc: 'Claude 3.5' },
+    { id: 'google', name: 'Google', desc: 'Gemini & Banana' },
+    { id: 'openrouter', name: 'OpenRouter', desc: 'Any Model' },
+    { id: 'groq', name: 'Groq', desc: 'Free & Fast' },
+    { id: 'local', name: 'Local', desc: 'Ollama' },
+];
+
+const DEFAULT_PROVIDER_BASE_URLS: Record<ProviderType, string> = {
+    openai: 'https://api.openai.com/v1',
+    anthropic: 'https://api.anthropic.com',
+    openrouter: 'https://openrouter.ai/api/v1',
+    groq: 'https://api.groq.com',
+    local: 'http://localhost:11434',
+    google: '',
+};
+
+interface ProviderTestResult {
+    status: 'success' | 'error';
+    message?: string;
+    duration?: string;
+}
+
 interface ConfigurationProps {
-    onSave: (config: any) => void;
+    onSave: (config: ProviderConfig | null) => void;
 }
 
 export const Configuration: React.FC<ConfigurationProps> = ({ onSave }) => {
     const [apiKey, setApiKey] = useState('');
     const [hasSavedApiKey, setHasSavedApiKey] = useState(false);
-    const [balanceInfo, setBalanceInfo] = useState<any>(null);
+    const [balanceInfo, setBalanceInfo] = useState<ProviderBalance | null>(null);
     const [isBalanceLoading, setIsBalanceLoading] = useState(false);
     const [baseUrl, setBaseUrl] = useState('http://localhost:11434');
-    const [provider, setProvider] = useState<'openai' | 'local' | 'anthropic' | 'google' | 'openrouter' | 'groq'>('openai');
-    const [models, setModels] = useState<any[]>([]);
+    const [provider, setProvider] = useState<ProviderType>('openai');
+    const [models, setModels] = useState<ProviderModel[]>([]);
     const [selectedModel, setSelectedModel] = useState('');
     const [storyboardStyle, setStoryboardStyle] = useState('oscar_prestige');
     const [allowCloudFallback, setAllowCloudFallback] = useState(false);
@@ -46,128 +78,118 @@ export const Configuration: React.FC<ConfigurationProps> = ({ onSave }) => {
     const [activityLog, setActivityLog] = useState<{ time: string, msg: string, type: 'info' | 'error' }[]>([]);
     const [networkLogs, setNetworkLogs] = useState<{ time: string, method: string, url: string, status?: number, error?: string, duration?: string }[]>([]);
     const [showDiagnostics, setShowDiagnostics] = useState(false);
-    const [systemInfo, setSystemInfo] = useState<any>(null);
 
-    const addLog = (msg: string, type: 'info' | 'error' = 'info') => {
+    const addLog = useCallback((msg: string, type: 'info' | 'error' = 'info') => {
         const time = new Date().toLocaleTimeString();
         setActivityLog(prev => [{ time, msg, type }, ...prev].slice(0, 50));
-    };
+    }, []);
 
-    const addNetworkLog = (log: any) => {
+    const addNetworkLog = useCallback((log: Omit<(typeof networkLogs)[number], 'time'>) => {
         const time = new Date().toLocaleTimeString();
         setNetworkLogs(prev => [{ time, ...log }, ...prev].slice(0, 20));
-    };
+    }, []);
 
     const configLoadedRef = React.useRef(false);
 
-    useEffect(() => {
-        fetchConfig().then(() => {
-            configLoadedRef.current = true;
-        });
-    }, []);
-
-    useEffect(() => {
-        // Skip redundant fetches during the initial config load
-        if (!configLoadedRef.current) return;
-
-        // Only fetch if we have an API key or if it's local
-        if (provider === 'local' || (apiKey && apiKey.length > 5)) {
-            fetchModels(provider, apiKey, baseUrl);
-        } else {
-            if (['openai', 'anthropic', 'google', 'groq'].includes(provider)) {
-                fetchModels(provider, '', baseUrl);
-            } else {
-                setModels([]);
-            }
-        }
-    }, [provider, baseUrl]);
-
-    const fetchModels = async (
-        currentProvider?: string,
-        currentApiKey?: string,
-        currentBaseUrl?: string,
-        preferredModel?: string
+    const fetchModels = useCallback(async (
+        currentProvider: ProviderType,
+        currentApiKey: string,
+        currentBaseUrl: string,
+        preferredModel = '',
     ): Promise<string> => {
-        const p = currentProvider || provider;
-        addLog(`Fetching models for ${p}...`);
+        addLog(`Fetching models for ${currentProvider}...`);
         try {
-            const targetModel = (preferredModel || selectedModel || '').trim();
+            const targetModel = preferredModel.trim();
             const config = {
-                type: p,
-                api_key: currentApiKey || apiKey,
-                base_url: currentBaseUrl || baseUrl,
-                model_name: ''
+                type: currentProvider,
+                api_key: currentApiKey,
+                base_url: currentBaseUrl,
+                model_name: '',
             };
 
             const startTime = Date.now();
             const resp = await apiFetch('/providers/models', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(config)
+                body: JSON.stringify(config),
             });
 
             const duration = (Date.now() - startTime) / 1000;
             addNetworkLog({ method: 'POST', url: '/providers/models', status: resp.status, duration: `${duration.toFixed(2)}s` });
 
             if (resp.ok) {
-                const data = await resp.json();
+                const data = parseProviderModels(await resp.json());
                 setModels(data);
-                addLog(`Discovered ${data.length} models for ${p}`);
+                addLog(`Discovered ${data.length} models for ${currentProvider}`);
                 if (data.length > 0) {
-                    const exists = data.find((m: any) => m.id === targetModel);
+                    const exists = data.find(model => model.id === targetModel);
                     const resolvedModel = exists ? targetModel : data[0].id;
                     setSelectedModel(resolvedModel);
                     return resolvedModel;
                 }
                 return targetModel;
-            } else {
-                addLog(`Model discovery failed for ${p}`, 'error');
-                return targetModel;
             }
-        } catch (e: any) {
-            addNetworkLog({ method: 'POST', url: '/providers/models', error: e.message });
-            addLog(`Model discovery error: ${e.message}`, 'error');
-            console.error('Failed to fetch models', e);
-            return (preferredModel || selectedModel || '').trim();
+            addLog(`Model discovery failed for ${currentProvider} (HTTP ${resp.status})`, 'error');
+            return targetModel;
+        } catch (error: unknown) {
+            const message = getErrorMessage(error);
+            addNetworkLog({ method: 'POST', url: '/providers/models', error: message });
+            addLog(`Model discovery error: ${message}`, 'error');
+            console.error('Failed to fetch models', error);
+            return preferredModel.trim();
         }
-    };
+    }, [addLog, addNetworkLog]);
 
-    const fetchConfig = async () => {
+    const fetchConfig = useCallback(async () => {
         try {
-            addLog(`Loading persistent configuration...`);
-            const resp = await fetch(`${API_BASE}/providers/config`);
-            if (resp.ok) {
-                const data = await resp.json();
-                if (data) {
-                    const type = data.type as any;
-                    setProvider(type);
-                    setApiKey('');
-                    setHasSavedApiKey(Boolean(data.has_api_key));
-                    setStoryboardStyle(data.storyboard_style || 'oscar_prestige');
-                    setAllowCloudFallback(Boolean(data.allow_cloud_image_fallback));
+            addLog('Loading persistent configuration...');
+            const resp = await apiFetch('/providers/config');
+            if (!resp.ok) throw new Error(`Configuration request failed (HTTP ${resp.status})`);
+            const rawConfig: unknown = await resp.json();
+            if (rawConfig === null) return;
+            const data = parseProviderConfig(rawConfig);
+            if (!data) throw new Error('Backend returned an invalid provider configuration.');
 
-                    const defaults: Record<string, string> = {
-                        openai: 'https://api.openai.com/v1',
-                        anthropic: 'https://api.anthropic.com',
-                        openrouter: 'https://openrouter.ai/api/v1',
-                        groq: 'https://api.groq.com',
-                        local: 'http://localhost:11434',
-                        google: ''
-                    };
-                    setBaseUrl(data.base_url || defaults[type] || '');
-                    const savedModel = (data.model_name || '').trim();
-                    setSelectedModel(savedModel);
-                    addLog(`Config loaded: ${data.type}`);
-                    // Fetch models for the saved config and keep/pick a valid model.
-                    const resolvedModel = await fetchModels(data.type, '', data.base_url, savedModel);
-                    onSave({ ...data, model_name: resolvedModel || savedModel });
-                }
-            }
-        } catch (e) {
-            addLog(`Failed to load config: ${e}`, 'error');
-            console.error('Failed to fetch config', e);
+            setProvider(data.type);
+            setApiKey('');
+            setHasSavedApiKey(Boolean(data.has_api_key));
+            setStoryboardStyle(data.storyboard_style || 'oscar_prestige');
+            setAllowCloudFallback(Boolean(data.allow_cloud_image_fallback));
+
+            const savedBaseUrl = data.base_url || DEFAULT_PROVIDER_BASE_URLS[data.type];
+            setBaseUrl(savedBaseUrl);
+            const savedModel = (data.model_name || '').trim();
+            setSelectedModel(savedModel);
+            addLog(`Config loaded: ${data.type}`);
+            const resolvedModel = await fetchModels(data.type, '', savedBaseUrl, savedModel);
+            onSave({ ...data, model_name: resolvedModel || savedModel });
+        } catch (error: unknown) {
+            const message = getErrorMessage(error);
+            addLog(`Failed to load config: ${message}`, 'error');
+            console.error('Failed to fetch config', error);
         }
-    };
+    }, [addLog, fetchModels, onSave]);
+
+    useEffect(() => {
+        void fetchConfig().finally(() => {
+            configLoadedRef.current = true;
+        });
+    }, [fetchConfig]);
+
+    useEffect(() => {
+        if (!configLoadedRef.current) return;
+
+        const timer = window.setTimeout(() => {
+            if (provider === 'local' || (apiKey && apiKey.length > 5)) {
+                void fetchModels(provider, apiKey, baseUrl, selectedModel);
+            } else if (provider === 'openai' || provider === 'anthropic' || provider === 'google' || provider === 'groq') {
+                void fetchModels(provider, '', baseUrl, selectedModel);
+            } else {
+                setModels([]);
+            }
+        }, 350);
+        return () => window.clearTimeout(timer);
+    }, [provider, baseUrl, apiKey, selectedModel, fetchModels]);
 
     const handleTestConnection = async () => {
         setTestStatus('testing');
@@ -196,7 +218,7 @@ export const Configuration: React.FC<ConfigurationProps> = ({ onSave }) => {
             const networkDuration = (Date.now() - startTime) / 1000;
             addNetworkLog({ method: 'POST', url: '/providers/test', status: resp.status, duration: `${networkDuration.toFixed(2)}s` });
 
-            const data = await resp.json();
+            const data: ProviderTestResult = await resp.json();
             if (data.status === 'success') {
                 setTestStatus('success');
                 setLastDuration(data.duration || '');
@@ -206,18 +228,19 @@ export const Configuration: React.FC<ConfigurationProps> = ({ onSave }) => {
                 onSave({ ...config, api_key: '', has_api_key: keyPresent });
             } else {
                 setTestStatus('error');
-                setTestMessage(data.message);
+                setTestMessage(data.message || 'Provider test failed.');
                 setLastDuration(data.duration || '');
                 addLog(`Connection failed: ${data.message} (${data.duration})`, 'error');
             }
-        } catch (e: any) {
-            addNetworkLog({ method: 'POST', url: '/providers/test', error: e.message });
+        } catch (error: unknown) {
+            const message = getErrorMessage(error);
+            addNetworkLog({ method: 'POST', url: '/providers/test', error: message });
             setTestStatus('error');
-            setTestMessage(e.message === 'Failed to fetch'
+            setTestMessage(message === 'Failed to fetch'
                 ? 'Backend Unreachable. Ensure the Storyboard Server is running on port 8000.'
-                : e.message
+                : message
             );
-            addLog(`Test error: ${e.message}`, 'error');
+            addLog(`Test error: ${message}`, 'error');
         }
     };
 
@@ -258,9 +281,10 @@ export const Configuration: React.FC<ConfigurationProps> = ({ onSave }) => {
             } else {
                 addLog(`Failed to save configuration`, 'error');
             }
-        } catch (e: any) {
-            addNetworkLog({ method: 'POST', url: '/providers/save', error: e.message });
-            addLog(`Save error: ${e.message}`, 'error');
+        } catch (error: unknown) {
+            const message = getErrorMessage(error);
+            addNetworkLog({ method: 'POST', url: '/providers/save', error: message });
+            addLog(`Save error: ${message}`, 'error');
         }
     };
 
@@ -279,12 +303,13 @@ export const Configuration: React.FC<ConfigurationProps> = ({ onSave }) => {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(config)
             });
-            const data = await resp.json();
+            const data: ProviderBalance = await resp.json();
             setBalanceInfo(data);
             addNetworkLog({ method: 'POST', url: '/providers/balance', status: resp.status, duration: '0s' });
-        } catch (e: any) {
-            console.error(e);
-            setBalanceInfo({ status: 'error', message: e.message });
+        } catch (error: unknown) {
+            const message = getErrorMessage(error);
+            console.error(error);
+            setBalanceInfo({ status: 'error', message });
         } finally {
             setIsBalanceLoading(false);
         }
@@ -326,33 +351,18 @@ export const Configuration: React.FC<ConfigurationProps> = ({ onSave }) => {
                                 Select Provider
                             </label>
                             <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
-                                {[
-                                    { id: 'openai', name: 'OpenAI', desc: 'GPT & DALL-E' },
-                                    { id: 'anthropic', name: 'Anthropic', desc: 'Claude 3.5' },
-                                    { id: 'google', name: 'Google', desc: 'Gemini & Banana' },
-                                    { id: 'openrouter', name: 'OpenRouter', desc: 'Any Model' },
-                                    { id: 'groq', name: 'Groq', desc: 'Free & Fast' },
-                                    { id: 'local', name: 'Local', desc: 'Ollama' },
-                                ].map((p) => (
+                                {PROVIDERS.map((p) => (
                                     <div key={p.id} className="has-tooltip">
                                         <span className="tooltip">{p.desc}</span>
                                         <button
                                             onClick={() => {
-                                                setProvider(p.id as any);
+                                                setProvider(p.id);
                                                 setModels([]);
                                                 setSelectedModel('');
                                                 setBalanceInfo(null);
                                                 setApiKey('');
                                                 setHasSavedApiKey(false);
-                                                const defaults: Record<string, string> = {
-                                                    openai: 'https://api.openai.com/v1',
-                                                    anthropic: 'https://api.anthropic.com',
-                                                    openrouter: 'https://openrouter.ai/api/v1',
-                                                    groq: 'https://api.groq.com',
-                                                    local: 'http://localhost:11434',
-                                                    google: ''
-                                                };
-                                                if (defaults[p.id]) setBaseUrl(defaults[p.id]);
+                                                setBaseUrl(DEFAULT_PROVIDER_BASE_URLS[p.id]);
                                                 addLog(`Switched provider to ${p.id}`);
                                             }}
                                             className={`w-full p-4 rounded-2xl border transition-all text-left space-y-1 ${provider === p.id

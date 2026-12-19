@@ -9,6 +9,15 @@ Current status is tracked in [STATUS.md](./STATUS.md). Forward plans live in [RO
 
 ## [Unreleased]
 
+### 📦 Phase 12–14 Reliability, Frontend Quality & Packaging Follow-up (2026-12-19)
+
+- **Phase 12 query budget:** Confirmed `GET /projects` uses grouped counts and added a regression test that verifies SELECT query count stays constant as the project list grows.
+- **Frontend quality gates:** Added Playwright dashboard/retry/accessibility checks; the browser suite now passes 5 tests, alongside 4 Vitest tests. ESLint 10 strict lint passes with zero warnings, typecheck/build pass, and `npm audit` reports zero vulnerabilities.
+- **Shared API and visible errors:** Routed frontend component API traffic through the shared fetch helper, added accessible retry/error notices, and corrected contrast issues reported by axe on the dashboard, project card, and selected no-project views.
+- **Reproducible unsigned desktop package:** The builder now normalizes ZIP entry timestamps/order, includes the Unix launcher, emits `CineMatrix-Studio.zip` and a SHA-256 sidecar, and uses `SOURCE_DATE_EPOCH`. Two consecutive Windows builds matched byte-for-byte; a clean Windows bundle smoke test passed.
+- **Cross-platform release verification:** CI now defines Windows/macOS/Linux PDF readback, repeat-build hash comparison, clean bundle launch, and unsigned artifact upload jobs. Hosted matrix results are pending; signing remains gated on external secrets.
+- **Verification:** Backend `pytest` — 199 passed; frontend unit tests — 4 passed; Playwright — 5 passed; `lint:strict`, `typecheck`, `build`, and `npm audit` passed.
+
 ### 🔐 Phase 1 Security & Phase 2 Reliability Remediation (2026-12-19)
 
 - **Phase 1 security hardening:** Added trusted-host validation, browser-origin mutation tokens across routes, bounded Story Doctor inputs, knowledge-base provenance/confidence controls, streamed Greenlight ZIP exports, runtime ElevenLabs voice discovery, and a pinned FFmpeg dependency with a licensing note.
@@ -16,7 +25,7 @@ Current status is tracked in [STATUS.md](./STATUS.md). Forward plans live in [RO
 - **Character reference conditioning (`CRIT-08`):** Frame generation now sends embedded PNG/JPEG/WebP references to OpenAI `gpt-image-1`; text-only providers and unsupported references explicitly report a prompt-only fallback.
 - **Unified story structure (`CRIT-11`, `CRIT-12`):** Shared act-boundary classification between beat distribution and the narrative arc, and replaced randomized turnaround `hash()` seeds with stable SHA-256-derived seeds.
 - **Scoped architecture plan (`ARCH-01`):** Documented phased router decomposition and added restart, migration, cancellation, reference-conditioning, and act-boundary regressions.
-- **Verification:** All 192 backend tests pass (2 dependency deprecation warnings); 4 frontend tests pass; frontend typecheck/build pass and lint reports 71 warnings.
+- **Verification at Phase 2 commit:** All 192 backend tests passed (2 dependency deprecation warnings); 4 frontend tests passed; frontend typecheck/build passed and lint reported 71 warnings. Later Phase 12–14 verification is recorded above.
 
 ### 🎬 Oscar-Caliber Start-to-Finish Production Pipeline & R&D Upgrades (2026-12-18)
 

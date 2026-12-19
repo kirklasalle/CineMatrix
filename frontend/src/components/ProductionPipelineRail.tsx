@@ -3,7 +3,8 @@ import {
     FileText, BookOpen, Users, Film, Mic, Sparkles,
     CheckCircle2, ArrowRight, Package, Loader2
 } from 'lucide-react';
-import { API_BASE } from '../utils/api';
+import { API_BASE, apiFetch, getErrorMessage } from '../utils/api';
+import { ApiErrorNotice } from './ApiErrorNotice';
 
 export type PipelineStageView = 'upload' | 'story_doctor' | 'characters' | 'gallery' | 'table_read' | 'graphic_novel';
 
@@ -54,16 +55,28 @@ export const ProductionPipelineRail: React.FC<ProductionPipelineRailProps> = ({
 }) => {
     const [status, setStatus] = useState<ProductionStatus | null>(null);
     const [exportingBundle, setExportingBundle] = useState(false);
+    const [statusError, setStatusError] = useState<string | null>(null);
 
     useEffect(() => {
         if (!projectId) return;
         let cancelled = false;
-        fetch(`${API_BASE}/projects/${projectId}/production-status`)
-            .then(r => (r.ok ? r.json() : null))
-            .then(data => {
-                if (!cancelled && data) setStatus(data);
+        apiFetch(`${API_BASE}/projects/${projectId}/production-status`)
+            .then((response) => {
+                if (!response.ok) throw new Error(`Production status request failed (HTTP ${response.status})`);
+                return response.json();
             })
-            .catch(() => {});
+            .then(data => {
+                if (!cancelled) {
+                    setStatus(data);
+                    setStatusError(null);
+                }
+            })
+            .catch((error: unknown) => {
+                if (!cancelled) {
+                    console.error('Failed to load production status', error);
+                    setStatusError(getErrorMessage(error));
+                }
+            });
         return () => {
             cancelled = true;
         };
@@ -95,7 +108,7 @@ export const ProductionPipelineRail: React.FC<ProductionPipelineRailProps> = ({
     const handleDownloadGreenlightBundle = async () => {
         setExportingBundle(true);
         try {
-            const resp = await fetch(`${API_BASE}/projects/${projectId}/export/greenlight-package.zip`);
+            const resp = await apiFetch(`${API_BASE}/projects/${projectId}/export/greenlight-package.zip`);
             if (!resp.ok) {
                 alert('Analyze at least one scene before exporting the Greenlight Pitch Package.');
                 return;
@@ -118,6 +131,7 @@ export const ProductionPipelineRail: React.FC<ProductionPipelineRailProps> = ({
 
     return (
         <div className="mb-6 rounded-2xl border border-indigo-500/20 bg-slate-900/70 backdrop-blur-xl px-4 py-3 space-y-3 shadow-lg shadow-black/20">
+            {statusError && <ApiErrorNotice message={`Production progress is unavailable. ${statusError}`} />}
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5 min-w-0">
                     <span className="text-[10px] font-black uppercase tracking-widest px-2.5 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/25 shrink-0">

@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { Users, Mic, Eye, Film, ChevronDown, ChevronUp, Play, Square, Volume2, Loader2, Check, Download } from 'lucide-react';
-import { API_BASE, apiFetch, resolveAssetUrl } from '../utils/api';
+import { API_BASE, apiFetch, getErrorMessage, resolveAssetUrl } from '../utils/api';
+import { ApiErrorNotice } from './ApiErrorNotice';
 
 interface Character {
     id: string;
@@ -75,13 +76,6 @@ const ROLE_COLORS: Record<string, string> = {
     love_interest: 'text-pink-400',
 };
 
-const SAMPLE_LINES = [
-    'Every element is used because the story demands it.',
-    'Look at me. Tell me what you saw in that alley.',
-    'We only get one chance to make this right.',
-    'The shadows don’t lie in this city. People do.',
-];
-
 interface CharacterLibraryViewProps {
     projectId: string | null;
 }
@@ -93,6 +87,7 @@ export const CharacterLibraryView: React.FC<CharacterLibraryViewProps> = ({ proj
     const [activeTab, setActiveTab] = useState<'project' | 'library' | 'stats'>('project');
     const [expandedChar, setExpandedChar] = useState<string | null>(null);
     const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState<string | null>(null);
 
     // Audio Playback & Audition State
     const [auditioningKey, setAuditioningKey] = useState<string | null>(null);
@@ -105,20 +100,25 @@ export const CharacterLibraryView: React.FC<CharacterLibraryViewProps> = ({ proj
     useEffect(() => {
         const load = async () => {
             setLoading(true);
+            setLoadError(null);
             try {
                 const [arcResp, statsResp] = await Promise.all([
-                    fetch(`${API_BASE}/characters/library?limit=50`),
-                    fetch(`${API_BASE}/characters/library/stats`),
+                    apiFetch(`${API_BASE}/characters/library?limit=50`),
+                    apiFetch(`${API_BASE}/characters/library/stats`),
                 ]);
-                if (arcResp.ok) setArchetypes(await arcResp.json());
-                if (statsResp.ok) setStats(await statsResp.json());
+                if (!arcResp.ok) throw new Error(`Character library request failed (HTTP ${arcResp.status})`);
+                if (!statsResp.ok) throw new Error(`Library statistics request failed (HTTP ${statsResp.status})`);
+                setArchetypes(await arcResp.json());
+                setStats(await statsResp.json());
 
                 if (projectId) {
-                    const cResp = await fetch(`${API_BASE}/projects/${projectId}/characters`);
-                    if (cResp.ok) setProjectChars(await cResp.json());
+                    const cResp = await apiFetch(`${API_BASE}/projects/${projectId}/characters`);
+                    if (!cResp.ok) throw new Error(`Project cast request failed (HTTP ${cResp.status})`);
+                    setProjectChars(await cResp.json());
                 }
             } catch (e) {
-                console.error(e);
+                console.error('Failed to load character data', e);
+                setLoadError(getErrorMessage(e));
             } finally {
                 setLoading(false);
             }
@@ -177,9 +177,10 @@ export const CharacterLibraryView: React.FC<CharacterLibraryViewProps> = ({ proj
             } else {
                 alert(data.message || 'Voice audition failed. Please ensure an OpenAI API key is configured in Configuration.');
             }
-        } catch (err: any) {
-            console.error('Audition error', err);
-            alert(`Voice audition failed: ${err.message}`);
+        } catch (error: unknown) {
+            const message = getErrorMessage(error);
+            console.error('Audition error', error);
+            alert(`Voice audition failed: ${message}`);
         } finally {
             setAuditioningKey(null);
         }
@@ -238,13 +239,13 @@ export const CharacterLibraryView: React.FC<CharacterLibraryViewProps> = ({ proj
     const renderProjectChars = () => (
         <div className="space-y-4">
             {!projectId && (
-                <div className="text-center py-16 text-slate-600">
+                <div className="text-center py-16 text-slate-400">
                     <Users className="w-12 h-12 mx-auto mb-4 opacity-30" />
                     <p className="font-medium">Create and analyze a project to see its character profiles.</p>
                 </div>
             )}
             {projectId && projectChars.length === 0 && !loading && (
-                <div className="text-center py-16 text-slate-600">
+                <div className="text-center py-16 text-slate-400">
                     <Users className="w-12 h-12 mx-auto mb-4 opacity-30" />
                     <p className="font-medium">No characters extracted yet.</p>
                     <p className="text-sm mt-1">Run analysis on a script to populate character profiles.</p>
@@ -545,6 +546,8 @@ export const CharacterLibraryView: React.FC<CharacterLibraryViewProps> = ({ proj
                 )}
             </div>
 
+            {loadError && <ApiErrorNotice message={`Unable to load character data. ${loadError}`} />}
+
             <div className="flex items-center gap-1 bg-slate-900/50 rounded-xl p-1 border border-white/5 w-fit">
                 {([['project', 'Project Cast'], ['library', 'Archetype Library'], ['stats', 'Library Taxonomy']] as const).map(([tab, label]) => (
                     <button
@@ -558,7 +561,7 @@ export const CharacterLibraryView: React.FC<CharacterLibraryViewProps> = ({ proj
             </div>
 
             {loading ? (
-                <div className="text-center py-16 text-slate-600 flex items-center justify-center gap-2">
+                <div className="text-center py-16 text-slate-400 flex items-center justify-center gap-2">
                     <Loader2 className="w-5 h-5 animate-spin text-indigo-500" />
                     <span>Loading character data...</span>
                 </div>

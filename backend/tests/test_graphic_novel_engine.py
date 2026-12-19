@@ -3,6 +3,8 @@ Unit tests for GraphicNovelEngine (Phase 9).
 Validates multi-panel presets, scene pagination, and 300 DPI print PDF generation.
 """
 import pytest
+import io
+from pypdf import PdfReader
 from backend.graphic_novel_engine import GraphicNovelEngine, PANEL_LAYOUT_PRESETS
 
 
@@ -34,3 +36,6 @@ def test_generate_print_pdf():
     pdf_bytes = GraphicNovelEngine.generate_print_pdf("Midnight Chronicle", pages)
     assert isinstance(pdf_bytes, bytes)
     assert pdf_bytes[:4] == b"%PDF"
+    pdf = PdfReader(io.BytesIO(pdf_bytes))
+    assert len(pdf.pages) >= 1
+    assert "MIDNIGHT CHRONICLE" in pdf.pages[0].extract_text().upper()

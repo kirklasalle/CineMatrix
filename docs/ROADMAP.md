@@ -3,9 +3,9 @@
 **Author:** Kirk LaSalle  
 **Governance:** PRISM Sacred Covenant & Permanent Active Directives (The 10 Laws)  
 **Quality Benchmark:** Level 3 / Level 4 — Oscar & Studio Prestige Standard  
-**Current version:** 3.3.0 (Hardened Beta) · **Last reviewed:** 2026-11-25
+**Current version:** 3.4.0 (Hardened Beta) · **Last reviewed:** 2026-12-19
 
-> Current project state is tracked in [STATUS.md](./STATUS.md). Shipped history is in [CHANGELOG.md](./CHANGELOG.md). Latest remediation evidence is in [AUDIT_2026-11-25.md](./AUDIT_2026-11-25.md) (superseding earlier [AUDIT_2026-10-16.md](./AUDIT_2026-10-16.md) and [AUDIT_2026-10-14.md](./AUDIT_2026-10-14.md)).
+> Current project state is tracked in [STATUS.md](./STATUS.md). Shipped history is in [CHANGELOG.md](./CHANGELOG.md). Latest remediation evidence is in [AUDIT_2026-12-19.md](./AUDIT_2026-12-19.md) (superseding earlier audits).
 
 ---
 
@@ -95,7 +95,7 @@ Derived from the [October 2026 audit](./AUDIT_2026-10-14.md). These phases take 
         [Phase 14: Packaging] ◄── [Phase 13: Frontend Quality] ◄── [Phase 12: Reliability]
 ```
 
-### ✅ Phase 0: Release Blockers — **COMPLETE (v3.3.0)**
+### ✅ Phase 0: Release Blockers — **COMPLETE (v3.4.0)**
 - Completed and pinned `backend/requirements.txt`; the app can now install and boot from a clean checkout.
 - Replaced the legacy `google-generativeai` SDK with `google-genai`, which the provider actually imports.
 - Closed a confirmed arbitrary file read in the sample-script loading endpoints.
@@ -111,26 +111,27 @@ Derived from the [October 2026 audit](./AUDIT_2026-10-14.md). These phases take 
 - **Sanitised error envelope**: Global handler returns correlation `error_id` with stack traces written to local logs only.
 - **Negative-path regression suite**: Added `backend/tests/test_audit_remediation.py` locking in all security & correctness fixes.
 
-### ⚙️ Phase 12: Reliability & Performance — *in progress (core items landed 2026-12-19)*
+### ✅ Phase 12: Reliability & Performance — *CORE COMPLETE (2026-12-19)*
 - ✅ **Moved blocking work off the event loop**: PDF/DOCX/CBZ/EPUB parsing, ReportLab exports, OpenCV animatics, and NumPy-vectorized WAV synthesis now run off-loop via `asyncio.to_thread()`; `GoogleProvider` uses async SDK / thread offloading; SQLite WAL + `foreign_keys=ON` enabled.
 - ✅ **Core workflow repairs**: Preserved dialogue cues through parsers, fixed `gpt-image-1` OpenAI calls, embedded artwork in `.cbz` and Graphic Novel Print PDF, fixed transactional script versioning and batch master-reel compilation without temp file leaks, and removed dead `chromadb` / orphaned modules.
 - ✅ **Resumable batch generation**: SQLite-persisted frame IDs/options/checkpoints, atomic frame-result/checkpoint commits, startup recovery, retry of incomplete failures, progress polling, SSE, and cooperative cancellation.
-- ⬜ **Query efficiency**: Eliminate N+1 count queries on `GET /projects`.
+- ✅ **Query efficiency**: `GET /projects` uses grouped counts rather than per-project count queries. `backend/tests/test_project_list_query_budget.py` verifies that the SELECT count remains constant as projects are added.
 
-### 🎨 Phase 13: Frontend Quality — *target v3.6.0*
-- **Introduce a test harness**: Vitest + Testing Library. The frontend has no automated tests at all today.
-- **Reach zero lint warnings** and promote `lint:strict` to the CI gate (84 warnings outstanding).
-- **Extract a shared typed API client**, replacing duplicated raw `fetch` logic across ten components.
-- **Decompose oversized components**: `StoryboardGallery.tsx` (1,065 LOC), `Configuration.tsx` (789 LOC), and `App.tsx` (656 LOC) into hooks plus presentational units.
-- **Surface error states in every view**, replacing silent `console.error`-only failure paths that leave stale or empty screens.
-- **Accessibility pass**: `aria-label` on icon-only controls, modal focus trapping, and scoping global numeric shortcuts.
+### ⚙️ Phase 13: Frontend Quality — *core gates complete; UI refinement remains*
+- ✅ **Automated checks**: 4 Vitest/Testing Library tests and 5 Playwright browser tests; browser coverage includes dashboard navigation, project-load failure/retry, project-card actions, and serious/critical WCAG A/AA audits on the dashboard, project card, and no-project studio/examples views.
+- ✅ **Lint and dependency security**: ESLint 10 flat config with `lint:strict` at zero warnings; Vite 8 and the current ESLint toolchain are installed, and `npm audit` reports zero vulnerabilities.
+- ✅ **Shared API/error handling**: Frontend component requests use the shared `apiFetch`/`apiFetchJson` layer; accessible load-error notices and retry behavior now cover the project list and storyboard, with explicit load errors in the other major data views.
+- ✅ **Accessibility fixes**: Corrected contrast failures found by axe in the dashboard, project card, and no-project states for the character, table-read, Story Doctor, and graphic-novel views. Audited views pass with no serious or critical violations; this is not a claim of whole-application WCAG conformance.
+- ⬜ **Remaining UI refinement**: Decompose the largest studio components into smaller presentational units and continue view-by-view accessibility/error-state review. Audits cover selected views only and do not claim whole-application WCAG conformance.
 
 ### 📦 Phase 14: Packaging & Portability — *target v4.0.0*
-- **Cross-platform launcher**: replace hardcoded Windows Edge/Chrome paths in `desktop_launcher.py` with platform-aware discovery.
-- **Remove or wire in orphaned modules**: `memory_service.py`, `feedback_engine.py`, `prompt_optimizer.py`.
-- **Reproducible signed builds**: dependency lock file and signed release artefacts for the desktop distribution.
-- **GPU scheduling**: automatic offload coordination so local Whisper/TTS and diffusion cannot starve a single-GPU workstation.
-- **Linux/macOS verification** of the PDF font-embedding path.
+- ✅ **Cross-platform launch**: `desktop_launcher.py` discovers browsers on Windows, macOS, and Linux; release bundles include both `start_cinematrix.bat` and `start_cinematrix.sh`.
+- ✅ **Orphaned modules**: the unused `memory_service.py`, `feedback_engine.py`, and `prompt_optimizer.py` have been removed.
+- ✅ **Reproducible unsigned build artifacts**: `build_desktop.py` normalizes archive timestamps/order and emits `CineMatrix-Studio.zip` plus a SHA-256 sidecar. Two consecutive Windows builds produced the same hash; the clean Windows bundle smoke test passed.
+- ⚙ **Cross-platform CI verification**: a Windows/macOS/Linux matrix now runs PDF readback checks, builds twice and compares hashes, launches a clean bundle, and uploads unsigned artifacts. Hosted runner results are pending execution.
+- ⬜ **Signing**: intentionally gated until signing credentials/secrets are configured; no credentials are stored in the repository.
+- ⏸ **GPU scheduling**: deferred because the current runtime has no local GPU Whisper/TTS/diffusion workload to schedule.
+- ⚙ **PDF portability**: the platform matrix generates and parses both storyboard and graphic-novel PDFs. Current ReportLab output uses standard PDF fonts and has no host font-file lookup path.
 
 ---
 
@@ -174,6 +175,6 @@ Derived from the [October 2026 audit](./AUDIT_2026-10-14.md). These phases take 
 ## Technical Governance & Standards
 
 - **Architectural Tenet**: Clean, modular micro-engines with decoupled providers.
-- **Code Quality**: 117 automated backend tests covering parsing, scoring, exporting, analysis, and security paths. Full statement coverage is *not* yet achieved — `main.py`, `storyboard_engine.py`, the provider layer, and the entire frontend remain untested, and are addressed in Phases 12 and 13.
+- **Code Quality**: 199 backend tests currently pass, with 4 frontend unit tests and 5 browser tests. The suite exercises parsing, scoring, exporting, APIs, security paths, and selected UI flows; full statement coverage and complete studio-by-studio browser coverage are not claimed.
 - **Release Gate**: no release ships unless it installs and boots from a clean checkout, the full suite is green, and CI passes on `main`.
 - **Directives**: Governed by the **PRISM Sacred Covenant** and the **10 Permanent Active Directives**.

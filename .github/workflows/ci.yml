@@ -19,6 +19,7 @@ jobs:
         with:
           python-version: '3.12'
           cache: 'pip'
+          cache-dependency-path: backend/requirements-dev.txt
 
       - name: Install Dependencies
         run: |
@@ -26,11 +27,10 @@ jobs:
           pip install -r backend/requirements-dev.txt
 
       - name: Run Pytest Suite
-        run: |
-          python -m pytest backend/tests/ -v
+        run: python -m pytest backend/tests/ -v
 
-  frontend-build:
-    name: Frontend Vite & TypeScript Build
+  frontend-quality:
+    name: Frontend Lint, Tests & Build
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Code
@@ -47,19 +47,46 @@ jobs:
         working-directory: ./frontend
         run: npm ci
 
-      - name: Lint Frontend
+      - name: Enforce Zero-Warning Lint
         working-directory: ./frontend
-        run: npm run lint
+        run: npm run lint:strict
+
+      - name: Typecheck Frontend
+        working-directory: ./frontend
+        run: npm run typecheck
+
+      - name: Run Frontend Unit Tests
+        working-directory: ./frontend
+        run: npm run test
+
+      - name: Install Playwright Chromium
+        working-directory: ./frontend
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Browser Tests and Accessibility Audit
+        working-directory: ./frontend
+        run: npm run test:browser
 
       - name: Build Frontend Bundle
         working-directory: ./frontend
         run: npm run build
 
-  desktop-bundle-smoke:
-    name: Desktop Bundle Smoke Test (Windows)
-    runs-on: windows-latest
+  desktop-package:
+    name: Reproducible Desktop Package (${{ matrix.platform }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            platform: windows
+          - os: macos-latest
+            platform: macos
+          - os: ubuntu-latest
+            platform: linux
+    runs-on: ${{ matrix.os }}
     env:
       PYTHONUTF8: '1'
+      SOURCE_DATE_EPOCH: '315532800'
     steps:
       - name: Checkout Code
         uses: actions/checkout@v7
@@ -69,7 +96,7 @@ jobs:
         with:
           python-version: '3.12'
           cache: 'pip'
-          cache-dependency-path: backend/requirements.txt
+          cache-dependency-path: backend/requirements-dev.txt
 
       - name: Set up Node.js 24
         uses: actions/setup-node@v7
@@ -78,14 +105,31 @@ jobs:
           cache: 'npm'
           cache-dependency-path: frontend/package-lock.json
 
+      - name: Install Backend Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r backend/requirements-dev.txt
+
+      - name: Verify PDF Generation on This Platform
+        run: python -m pytest backend/tests/test_export_service.py backend/tests/test_graphic_novel_engine.py -q
+
       - name: Install Frontend Dependencies
         working-directory: ./frontend
         run: npm ci
 
-      - name: Build Desktop Release Bundle
+      - name: Build First Reproducible Package
         run: python build_desktop.py
 
-      - name: Launch Bundle From Clean Directory (first-run path)
+      - name: Preserve First Archive
+        run: python -c "import shutil; shutil.copyfile('CineMatrix-Studio.zip', 'CineMatrix-Studio.first.zip')"
+
+      - name: Rebuild and Compare Archive Hash
+        run: |
+          python build_desktop.py
+          python -c "import hashlib, pathlib; first=hashlib.sha256(pathlib.Path('CineMatrix-Studio.first.zip').read_bytes()).hexdigest(); second=hashlib.sha256(pathlib.Path('CineMatrix-Studio.zip').read_bytes()).hexdigest(); assert first == second, f'Non-reproducible package: {first} != {second}'; print(f'Reproducible SHA-256: {second}')"
+
+      - name: Launch Clean Bundle (Windows)
+        if: runner.os == 'Windows'
         shell: cmd
         run: |
           xcopy /E /I /Q dist_release "%RUNNER_TEMP%\cinematrix-bundle" || exit /b 1
@@ -93,3 +137,21 @@ jobs:
           if exist frontend echo [ERROR] bundle must not contain frontend source && exit /b 1
           call start_cinematrix.bat --smoke-test < NUL
           if errorlevel 1 exit /b 1
+
+      - name: Launch Clean Bundle (macOS/Linux)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          python -c "import os, shutil; shutil.copytree('dist_release', os.path.join(os.environ['RUNNER_TEMP'], 'cinematrix-bundle'))"
+          cd "$RUNNER_TEMP/cinematrix-bundle"
+          test ! -d frontend
+          sh start_cinematrix.sh --smoke-test </dev/null
+
+      - name: Upload Unsigned Reproducible Package
+        uses: actions/upload-artifact@v4
+        with:
+          name: cinematrix-unsigned-${{ matrix.platform }}
+          path: |
+            CineMatrix-Studio.zip
+            CineMatrix-Studio.zip.sha256
+          if-no-files-found: error

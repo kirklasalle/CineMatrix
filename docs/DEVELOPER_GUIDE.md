@@ -2,7 +2,7 @@
 
 **Governance:** PRISM Sacred Covenant & Permanent Active Directives (The 10 Laws)  
 **Standard:** Level 3 — Oscar / World-Class Prestige  
-**Applies to:** v3.3.0 · **Last reviewed:** 2026-10-14
+**Applies to:** v3.4.0 · **Last reviewed:** 2026-12-19
 
 > Current project state: [STATUS.md](./STATUS.md) · Full API: [API_REFERENCE.md](./API_REFERENCE.md)
 
@@ -11,7 +11,7 @@
 ## 0. Environment Setup
 
 ```bash
-# 1. Create a virtual environment (Python 3.12+; verified on 3.14)
+# 1. Create a virtual environment (Python 3.12–3.14; verified on 3.14)
 python -m venv .venv
 .venv\Scripts\activate          # Windows
 # source .venv/bin/activate     # macOS / Linux
@@ -131,21 +131,24 @@ cinematrix/
 ### 3.1 Backend Pytest
 ```bash
 python -m pytest backend/tests/ -v
-# Expected: 117 passed in ~15s
+# Current baseline: 199 passed; 2 dependency deprecation warnings
 ```
 
 ### 3.2 Frontend Lint, Typecheck & Build
 ```bash
 cd frontend
-npm run lint        # ESLint — exit 0 (warnings are tracked, not fatal)
-npm run lint:strict # zero-warning gate — currently 84 warnings outstanding
+npm run lint        # ESLint — zero warnings
+npm run lint:strict # zero-warning CI gate
 npm run typecheck   # tsc --noEmit, strict mode
+npm run test        # Vitest + React Testing Library (4 tests)
+npx playwright install --with-deps chromium
+npm run test:browser # Playwright browser checks (5 tests)
 npm run build       # Vite production bundle
 ```
 
 ### 3.3 Release Gate
 No release ships unless all of the following pass from a **clean checkout**:
-`pip install -r backend/requirements-dev.txt` → `pytest backend/tests` → `npm ci` → `npm run lint` → `npm run build`.
+`pip install -r backend/requirements-dev.txt` → `pytest backend/tests` → `npm ci` → `npm run lint:strict` → `npm run typecheck` → `npx playwright install chromium` → `npm run test:all` → `npm run build`.
 
 ---
 

@@ -3,7 +3,8 @@ import {
     Sparkles, Activity, Send, Loader2, BookOpen, CheckCircle2,
     ArrowRight, MessageSquare, Award, AlertTriangle, Film, Mic
 } from 'lucide-react';
-import { API_BASE, apiFetch } from '../utils/api';
+import { API_BASE, apiFetch, getErrorMessage } from '../utils/api';
+import { ApiErrorNotice } from './ApiErrorNotice';
 
 interface Beat {
     id: string;
@@ -70,6 +71,7 @@ export const StoryDoctorView: React.FC<StoryDoctorViewProps> = ({ projectId, onJ
     const [arc, setArc] = useState<ArcPoint[]>([]);
     const [coverage, setCoverage] = useState<Coverage | null>(null);
     const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState<string | null>(null);
     const [selectedBeat, setSelectedBeat] = useState<Beat | null>(null);
     const [activeActFilter, setActiveActFilter] = useState<string>('all');
 
@@ -88,29 +90,31 @@ export const StoryDoctorView: React.FC<StoryDoctorViewProps> = ({ projectId, onJ
 
         const loadAnalysis = async () => {
             setLoading(true);
+            setLoadError(null);
+            setBeats([]);
+            setArc([]);
+            setCoverage(null);
+            setSelectedBeat(null);
             try {
                 const [beatResp, arcResp, covResp] = await Promise.all([
-                    fetch(`${API_BASE}/projects/${projectId}/analysis/beat-sheet`),
-                    fetch(`${API_BASE}/projects/${projectId}/analysis/narrative-arc`),
-                    fetch(`${API_BASE}/projects/${projectId}/analysis/coverage`),
+                    apiFetch(`${API_BASE}/projects/${projectId}/analysis/beat-sheet`),
+                    apiFetch(`${API_BASE}/projects/${projectId}/analysis/narrative-arc`),
+                    apiFetch(`${API_BASE}/projects/${projectId}/analysis/coverage`),
                 ]);
 
-                if (beatResp.ok) {
-                    const data = await beatResp.json();
-                    setBeats(data.beats || []);
-                    if (data.beats && data.beats.length > 0) {
-                        setSelectedBeat(data.beats[0]);
-                    }
-                }
-                if (arcResp.ok) {
-                    const data = await arcResp.json();
-                    setArc(data.arc || []);
-                }
-                if (covResp.ok) {
-                    setCoverage(await covResp.json());
-                }
+                if (!beatResp.ok) throw new Error(`Beat-sheet request failed (HTTP ${beatResp.status})`);
+                if (!arcResp.ok) throw new Error(`Narrative-arc request failed (HTTP ${arcResp.status})`);
+                if (!covResp.ok) throw new Error(`Coverage request failed (HTTP ${covResp.status})`);
+
+                const beatData = await beatResp.json();
+                const arcData = await arcResp.json();
+                setBeats(beatData.beats || []);
+                if (beatData.beats?.length > 0) setSelectedBeat(beatData.beats[0]);
+                setArc(arcData.arc || []);
+                setCoverage(await covResp.json());
             } catch (e) {
                 console.error('Story doctor load error', e);
+                setLoadError(getErrorMessage(e));
             } finally {
                 setLoading(false);
             }
@@ -163,7 +167,7 @@ export const StoryDoctorView: React.FC<StoryDoctorViewProps> = ({ projectId, onJ
             <div className="text-center py-24 space-y-4">
                 <BookOpen className="w-16 h-16 text-slate-700 mx-auto" />
                 <h3 className="text-xl font-bold text-white">No Project Selected</h3>
-                <p className="text-sm text-slate-500 max-w-md mx-auto">
+                <p className="text-sm text-slate-400 max-w-md mx-auto">
                     Please select a project from the Projects Hub to review its Blake Snyder beat sheet and narrative tension curve.
                 </p>
             </div>
@@ -181,6 +185,8 @@ export const StoryDoctorView: React.FC<StoryDoctorViewProps> = ({ projectId, onJ
 
     return (
         <div className="space-y-8 animate-in fade-in duration-500 max-w-7xl mx-auto">
+            {loadError && <ApiErrorNotice message={`Unable to load story analysis. ${loadError}`} />}
+
             {/* Header */}
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div>

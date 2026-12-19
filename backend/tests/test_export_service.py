@@ -4,6 +4,7 @@ Unit tests for ExportService — PDF Storyboard Presentation & ZIP generation.
 import pytest
 import io
 import zipfile
+from pypdf import PdfReader
 from export_service import ExportService
 
 
@@ -48,6 +49,9 @@ def test_generate_pdf_bytes_returns_valid_pdf():
     assert len(pdf_bytes) > 1000
     # PDF magic bytes
     assert pdf_bytes.startswith(b"%PDF")
+    pdf = PdfReader(io.BytesIO(pdf_bytes))
+    assert len(pdf.pages) == len(SAMPLE_FRAMES) + 1
+    assert "Noir Detective Sample" in pdf.pages[0].extract_text()
 
 
 def test_generate_zip_bytes_returns_valid_zip():
