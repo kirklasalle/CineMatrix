@@ -128,14 +128,16 @@ _GOVERNANCE_TEXT = "\n".join(
     + [f"Law {k}: {v}" for k, v in THE_10_LAWS.items()]
     + [f"Tenet '{k}': {v}" for k, v in CORE_TENETS.items()]
 )
-GOVERNANCE_SHA256 = hashlib.sha256(_GOVERNANCE_TEXT.encode("utf-8")).hexdigest()
+# Pinned canonical SHA-256 digest of _GOVERNANCE_TEXT (verified independently at boot).
+EXPECTED_GOVERNANCE_SHA256 = "7cafd44760ffc6624a9ab3e790629c83550b6ba0995ffa9535da048dba419bc5"
+GOVERNANCE_SHA256 = EXPECTED_GOVERNANCE_SHA256
 
 
 class GovernanceEngine:
     """
     Runtime governance engine for Storyboard AI.
-    Verifies directive integrity at boot and logs all governance events
-    to the dedicated governance audit log (logs/governance_audit.log).
+    Verifies directive integrity against the pinned SHA-256 digest at boot
+    and logs governance events to logs/governance_audit.log.
     """
 
     _BOOT_VERIFIED = False
@@ -144,10 +146,11 @@ class GovernanceEngine:
     def boot_verify(cls) -> bool:
         """
         Called at application startup. Verifies that the embedded governance
-        directives are intact and logs the boot governance record.
+        directives match the pinned EXPECTED_GOVERNANCE_SHA256 digest and halts
+        boot if tampering is detected.
         """
         computed = hashlib.sha256(_GOVERNANCE_TEXT.encode("utf-8")).hexdigest()
-        integrity_ok = computed == GOVERNANCE_SHA256
+        integrity_ok = computed == EXPECTED_GOVERNANCE_SHA256
 
         cls._BOOT_VERIFIED = integrity_ok
         timestamp = utc_now().isoformat()
@@ -159,23 +162,26 @@ class GovernanceEngine:
         logger.info(f"  Prime Directive    : ACTIVE")
         logger.info(f"  Sacred Covenant    : ACTIVE AND BINDING")
         logger.info(f"  The 10 Laws        : EMBEDDED ({len(THE_10_LAWS)} laws)")
-        logger.info(f"  Integrity SHA-256  : {GOVERNANCE_SHA256[:16]}...{GOVERNANCE_SHA256[-8:]}")
+        logger.info(f"  Integrity SHA-256  : {computed[:16]}...{computed[-8:]}")
         logger.info(f"  Verification       : {'PASSED ✓' if integrity_ok else 'FAILED ✗'}")
         logger.info(f"  Author of Directives: Kirk LaSalle")
         logger.info(f"  Co-Author          : Claude (Anthropic)")
         logger.info("=" * 72)
 
-        if not integrity_ok:
-            logger.critical(
-                "GOVERNANCE INTEGRITY CHECK FAILED. The embedded directives have been "
-                "tampered with. This violates the Sacred Covenant. Halting."
-            )
-
         cls._audit("BOOT", "Governance engine initialized and directives verified.", {
             "integrity_ok": integrity_ok,
-            "sha256": GOVERNANCE_SHA256,
+            "sha256": computed,
             "laws_count": len(THE_10_LAWS),
         })
+
+        if not integrity_ok:
+            logger.critical(
+                "GOVERNANCE INTEGRITY CHECK FAILED. Embedded directives do not match "
+                "pinned digest %s (got %s). Halting startup.",
+                EXPECTED_GOVERNANCE_SHA256,
+                computed,
+            )
+            raise RuntimeError("Governance directive integrity check failed.")
 
         return integrity_ok
 

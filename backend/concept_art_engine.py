@@ -146,20 +146,49 @@ class ConceptArtEngine:
                 c.drawString(70, y_pos, line)
                 y_pos -= 14
 
-            # Right Column: Visual Prompt Box
+            # Right Column: Character Visual Portrait (if available) + Image Consistency Prompt
             c.setFillColor(HexColor("#1E293B"))
             c.roundRect(430, 70, w - 480, h - 170, 10, stroke=0, fill=1)
 
+            img_reader = None
+            ref_img = char.get("reference_image") or char.get("image_path")
+            if ref_img:
+                try:
+                    try:
+                        from export_service import ExportService  # type: ignore
+                    except ImportError:
+                        from backend.export_service import ExportService  # type: ignore
+                    img_reader = ExportService._fetch_image_reader(ref_img)
+                except Exception as exc:
+                    logger.warning("LOOKBOOK: Could not embed portrait for %s: %s", char.get("name"), exc)
+
+            prompt_top_y = h - 125
+            if img_reader is not None:
+                try:
+                    c.drawImage(
+                        img_reader,
+                        450,
+                        h - 285,
+                        width=w - 520,
+                        height=165,
+                        preserveAspectRatio=True,
+                        anchor="c",
+                    )
+                    prompt_top_y = h - 305
+                except Exception as exc:
+                    logger.warning("LOOKBOOK: drawImage failed for %s: %s", char.get("name"), exc)
+
             c.setFillColor(HexColor("#10B981"))
             c.setFont("Helvetica-Bold", 10)
-            c.drawString(450, h - 125, "IMAGE CONSISTENCY PROMPT")
+            c.drawString(450, prompt_top_y, "IMAGE CONSISTENCY PROMPT")
 
             c.setFillColor(HexColor("#A7F3D0"))
             c.setFont("Courier", 8)
             vp = char.get("visual_prompt") or f"{char.get('name')}, {desc_text}"
             p_lines = simpleSplit(vp, "Courier", 8, w - 520)
-            y_pos = h - 150
-            for line in p_lines[:16]:
+            y_pos = prompt_top_y - 20
+            max_lines = 8 if img_reader is not None else 16
+            for line in p_lines[:max_lines]:
                 c.drawString(450, y_pos, line)
                 y_pos -= 12
 

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Layout, Image as ImageIcon, Wand2, Download, RefreshCw, Loader2, AlertCircle, Activity, CheckCircle2, XCircle, ArrowRight, Sparkles, Info, Zap, Shield, FileSpreadsheet, FileText, Archive, ChevronDown, Video, Play, Square, Film, X, Camera, Maximize2 } from 'lucide-react';
 import { PresentationMode } from './PresentationMode';
-import { API_BASE } from '../utils/api';
+import { API_BASE, apiFetch, resolveAssetUrl } from '../utils/api';
 
 interface Attempt {
     model: string;
@@ -36,10 +36,12 @@ interface ImageStatus {
 interface StoryboardGalleryProps {
     projectId: string;
     config?: any;
+    focusSceneNumber?: number;
 }
 
-export const StoryboardGallery: React.FC<StoryboardGalleryProps> = ({ projectId, config }) => {
+export const StoryboardGallery: React.FC<StoryboardGalleryProps> = ({ projectId, config, focusSceneNumber }) => {
     const [frames, setFrames] = useState<any[]>([]);
+    const [actFilter, setActFilter] = useState<'all' | 'act_1' | 'act_2a' | 'act_2b' | 'act_3'>('all');
     const [status, setStatus] = useState<'idle' | 'generating' | 'success' | 'error'>('idle');
     const [error, setError] = useState<string | null>(null);
     const [notification, setNotification] = useState<ImageGenNotification | null>(null);
@@ -99,13 +101,12 @@ export const StoryboardGallery: React.FC<StoryboardGalleryProps> = ({ projectId,
                 setImageStatus(data);
             }
         } catch (e) {
-            // Backend not reachable, but Pollinations.ai is always available
             setImageStatus({
-                ready: true,
-                provider: 'Pollinations.ai',
-                tier: 'free',
-                message: 'Backend unreachable. Free Pollinations.ai fallback available.',
-                models_available: [{ name: 'Pollinations.ai', status: 'ready', tier: 'free' }]
+                ready: false,
+                provider: 'Local Placeholder',
+                tier: 'local',
+                message: 'Backend unreachable. Offline local placeholders active.',
+                models_available: [{ name: 'Local Placeholder', status: 'ready', tier: 'local' }]
             });
         }
     };
@@ -132,7 +133,7 @@ export const StoryboardGallery: React.FC<StoryboardGalleryProps> = ({ projectId,
     const handleBatchGenerateImages = async () => {
         setIsBatchRenderingImages(true);
         try {
-            const resp = await fetch(`${API_BASE}/projects/${projectId}/generate-all-images`, {
+            const resp = await apiFetch(`/projects/${projectId}/generate-all-images`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ force: true })
@@ -153,9 +154,10 @@ export const StoryboardGallery: React.FC<StoryboardGalleryProps> = ({ projectId,
     const handleBatchGenerateAnimatics = async () => {
         setIsBatchRenderingAnimatics(true);
         try {
-            const resp = await fetch(`${API_BASE}/projects/${projectId}/generate-all-animatics`, {
+            const resp = await apiFetch(`/projects/${projectId}/generate-all-animatics`, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' }
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ score_preset: 'cinematic_epic' })
             });
             if (resp.ok) {
                 const data = await resp.json();
@@ -655,7 +657,20 @@ export const StoryboardGallery: React.FC<StoryboardGalleryProps> = ({ projectId,
                                     </div>
                                     <div>
                                         <p className="text-xs font-bold text-white">Master Animatic Reel (.MP4)</p>
-                                        <p className="text-[10px] text-slate-400">Stitched cinematic video reel with title cards</p>
+                                        <p className="text-[10px] text-slate-400">H.264 24 FPS scored cinematic reel</p>
+                                    </div>
+                                </button>
+
+                                <button
+                                    onClick={() => handleDownloadExport('greenlight-package.zip', 'greenlight-pitch-package.zip', 'Greenlight Pitch Package')}
+                                    className="w-full px-3 py-2.5 rounded-xl text-left hover:bg-amber-500/10 flex items-center gap-3 transition-colors group border-t border-white/5 pt-2"
+                                >
+                                    <div className="w-8 h-8 rounded-lg bg-amber-500/15 text-amber-400 flex items-center justify-center group-hover:bg-amber-500/25">
+                                        <Sparkles className="w-4 h-4" />
+                                    </div>
+                                    <div>
+                                        <p className="text-xs font-bold text-amber-200">Greenlight Pitch Package (.ZIP)</p>
+                                        <p className="text-[10px] text-slate-400">Deck + Coverage + Look-Book + CSV + Reel</p>
                                     </div>
                                 </button>
                             </div>
@@ -732,24 +747,74 @@ export const StoryboardGallery: React.FC<StoryboardGalleryProps> = ({ projectId,
                 </div>
             )}
 
+            {/* Act I / IIA / IIB / III Filter Bar (PROD-05) */}
+            {frames.length > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                        {([
+                            ['all', `All Acts (${frames.length})`],
+                            ['act_1', 'Act I · Setup'],
+                            ['act_2a', 'Act IIA · Promise'],
+                            ['act_2b', 'Act IIB · Crisis'],
+                            ['act_3', 'Act III · Climax'],
+                        ] as const).map(([key, label]) => (
+                            <button
+                                key={key}
+                                type="button"
+                                onClick={() => setActFilter(key)}
+                                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all border ${
+                                    actFilter === key
+                                        ? 'bg-indigo-600 text-white border-indigo-500 shadow-md shadow-indigo-500/20'
+                                        : 'bg-slate-900/50 text-slate-400 border-white/5 hover:text-white'
+                                }`}
+                            >
+                                {label}
+                            </button>
+                        ))}
+                    </div>
+                    {focusSceneNumber && (
+                        <span className="text-xs font-bold text-indigo-300 bg-indigo-500/15 border border-indigo-500/30 px-3 py-1 rounded-xl">
+                            Focused: Scene {focusSceneNumber}
+                        </span>
+                    )}
+                </div>
+            )}
+
             {/* Frame Cards Grid */}
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-                {frames.map((frame, idx) => (
+                {frames
+                    .filter((_frame, idx) => {
+                        if (actFilter === 'all') return true;
+                        const pct = frames.length <= 1 ? 0 : (idx / frames.length);
+                        if (actFilter === 'act_1') return pct < 0.25;
+                        if (actFilter === 'act_2a') return pct >= 0.25 && pct < 0.50;
+                        if (actFilter === 'act_2b') return pct >= 0.50 && pct < 0.75;
+                        return pct >= 0.75;
+                    })
+                    .map((frame, idx) => (
                     <div
-                        key={idx}
-                        className="glass-morphism rounded-3xl border border-white/5 hover:border-indigo-500/40 transition-all hover:translate-y-[-2px] flex flex-col relative"
+                        key={frame.id || idx}
+                        className={`glass-morphism rounded-3xl border transition-all hover:translate-y-[-2px] flex flex-col relative ${
+                            focusSceneNumber === frame.scene_number
+                                ? 'border-amber-400/70 ring-2 ring-amber-400/30 shadow-xl shadow-amber-500/10'
+                                : 'border-white/5 hover:border-indigo-500/40'
+                        }`}
                     >
                         {/* ── Image Area (top) ── */}
                         <div className="aspect-video bg-slate-900 rounded-t-3xl relative flex items-center justify-center overflow-hidden group/img">
                             {frame.image_path ? (
                                 <img
-                                    src={frame.image_path}
+                                    src={resolveAssetUrl(frame.image_path)}
                                     alt={frame.description}
                                     className="w-full h-full object-cover transition-transform duration-500 group-hover/img:scale-105 cursor-pointer"
-                                    onClick={() => setActiveLightboxImage({ src: frame.image_path!, heading: frame.heading, desc: frame.description, shot: frame.shot_type })}
+                                    onClick={() => setActiveLightboxImage({ src: resolveAssetUrl(frame.image_path), heading: frame.heading, desc: frame.description, shot: frame.shot_type })}
                                     onError={(e) => {
-                                        const cleanDesc = encodeURIComponent((frame.description || "cinematic scene").slice(0, 100));
-                                        (e.currentTarget as HTMLImageElement).src = `https://image.pollinations.ai/prompt/cinematic%20storyboard%20scene%20${frame.scene_number}%20${cleanDesc}?width=1024&height=576&nologo=true&seed=${frame.scene_number * 77 + 9}`;
+                                        // SECURITY (SEC-09): Never send scene descriptions to external image URLs on error.
+                                        const img = e.currentTarget as HTMLImageElement;
+                                        if (img.dataset.fallbackApplied) return;
+                                        img.dataset.fallbackApplied = '1';
+                                        const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="576" viewBox="0 0 1024 576"><rect width="1024" height="576" fill="#0f172a"/><rect x="24" y="24" width="976" height="528" fill="none" stroke="#475569" stroke-width="3"/><text x="512" y="275" text-anchor="middle" fill="#cbd5e1" font-family="sans-serif" font-size="28" font-weight="bold">Scene ${Number(frame.scene_number) || 1}</text><text x="512" y="320" text-anchor="middle" fill="#94a3b8" font-family="sans-serif" font-size="18">Local placeholder — image unavailable</text></svg>`;
+                                        img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
                                     }}
                                     loading="lazy"
                                 />
@@ -787,7 +852,7 @@ export const StoryboardGallery: React.FC<StoryboardGalleryProps> = ({ projectId,
                             {/* Click to zoom indicator on image hover only */}
                             {frame.image_path && (
                                 <div
-                                    onClick={() => setActiveLightboxImage({ src: frame.image_path!, heading: frame.heading, desc: frame.description, shot: frame.shot_type })}
+                                    onClick={() => setActiveLightboxImage({ src: resolveAssetUrl(frame.image_path), heading: frame.heading, desc: frame.description, shot: frame.shot_type })}
                                     className="absolute inset-0 bg-slate-950/40 opacity-0 group-hover/img:opacity-100 transition-opacity flex items-center justify-center cursor-pointer z-10"
                                 >
                                     <div className="bg-slate-900/90 backdrop-blur-md border border-white/20 text-white text-xs font-bold px-3 py-1.5 rounded-xl flex items-center gap-1.5 shadow-xl">
@@ -1053,13 +1118,6 @@ export const StoryboardGallery: React.FC<StoryboardGalleryProps> = ({ projectId,
 
             {/* Notification Toast */}
             {renderNotification()}
-            {/* Director Presentation Mode Fullscreen Keynote */}
-            {showPresentation && (
-                <PresentationMode
-                    frames={frames}
-                    onClose={() => setShowPresentation(false)}
-                />
-            )}
         </div>
     );
 };

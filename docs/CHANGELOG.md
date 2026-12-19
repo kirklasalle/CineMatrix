@@ -9,7 +9,49 @@ Current status is tracked in [STATUS.md](./STATUS.md). Forward plans live in [RO
 
 ## [Unreleased]
 
-Follow-ups found after the v3.3.0 creator-beta release.
+### 🎬 Oscar-Caliber Start-to-Finish Production Pipeline & R&D Upgrades (2026-12-18)
+
+- **Guided 6-Stage All-Acts Production Rail (`PROD-01`, `PROD-07`):** Added persistent `ProductionPipelineRail` across all project studios with live stage completion (`GET /projects/{id}/production-status`), **Next Step →** guidance, Act I–III scene jumping, and one-click **Greenlight Pitch Package** download.
+- **Unified Greenlight Executive Pitch Package (`PROD-06`):** Added `GET /projects/{id}/export/greenlight-package.zip` bundling the Executive Storyboard PDF, All-Acts Story Doctor Coverage JSON, Visual Character Look-Book PDF, formula-safe Shot List CSV, Fountain Screenplay, Scored H.264 Master Animatic Reel MP4, and provenance manifest.
+- **Real All-Acts Story Doctor & Versioned Script Rewrites (`PROD-02`, `CRIT-03`):** Upgraded `StoryDoctor` from index-percentage math to hybrid intensity/dramaturgic beat matching with dynamic pacing grades, warnings, and non-static coverage strengths/recommendations; wired `POST /projects/{id}/scenes/{scene_number}/apply-rewrite` to save Story Doctor punch-ups as versioned `Script` snapshots.
+- **Audible Table Read & Soundstage Studio (`PROD-03`, `PROD-04`):** Upgraded `TableReadStudio` to play synchronized multi-voice dialogue (OpenAI TTS-1 / ElevenLabs / offline Web Speech API fallback) and added the Soundstage panel for 44.1 kHz stereo WAV cinematic score & foley synthesis.
+- **Browser-Universal H.264 + Scored Master Reel (`CRIT-01`):** Upgraded `VideoEngine` to encode `libx264` (`yuv420p` + `faststart`) via `imageio-ffmpeg` and mux synchronized AAC score audio into Master Reels.
+- **Character 4-Angle Turnaround & Visual Look-Book (`NOV-03`, `PROD-04`):** Added `POST /projects/{id}/characters/{char_id}/generate-turnaround`, embedded character reference visuals in `ConceptArtEngine.generate_lookbook_pdf()`, and wired **Export Look-Book PDF** in `CharacterLibraryView`.
+- **Multi-Balloon CMYK Print Graphic Novel (`CRIT-04`):** Upgraded `GraphicNovelEngine.generate_print_pdf()` with wrapped multi-balloon lettering and 0.125" CMYK print crop marks.
+- **Resumable Background Job Queue (`ARCH-01`) & Tier-2 Media Adapters (`NOV-01`, `NOV-05`):** Added SQLite-backed `ProductionJob` queue (`POST /projects/{id}/jobs`, `GET /jobs/{id}`, SSE `/events`, `POST /cancel`) and optional ElevenLabs TTS + Veo/Runway/Kling capability registry (`GET /media/adapters`).
+- **Security & Scale Hardening (`SEC-01`–`SEC-03`, `ARCH-02`–`ARCH-04`, `CRIT-02`, `CRIT-05`):** Added per-session `X-CineMatrix-Token` CSRF protection on `/system/shutdown` and batch routes, XML prompt framing (`wrap_untrusted_xml`), grouped SQLite aggregates in `GET /projects`, streaming KB distillation + temporal decay, cross-platform macOS/Linux browser discovery in `desktop_launcher.py`, `resolveAssetUrl()` + `/static` Vite proxy, and a **Vitest + React Testing Library** frontend test suite.
+
+### 🔒 Security Hardening & Compliance (2026-11-25 Audit Remediation)
+
+- **Blocked credential exfiltration via `base_url` override (`SEC-01`):** `_merge_with_persisted_config()` now refuses to attach persisted API keys when a request overrides `base_url` to a host other than the saved or canonical provider host.
+- **Closed arbitrary `.mp4` path-traversal write (`SEC-02`):** `POST /frames/{id}/generate-animatic` allow-lists `motion_preset` against `MOTION_PRESETS`, and `VideoEngine` enforces strict `VIDEO_DIR` containment via `resolve_video_output_path()`.
+- **Enforced loopback-only binding everywhere (`SEC-03`):** `backend/main.py` `__main__` now binds `127.0.0.1:8000` (previously `0.0.0.0:8000`).
+- **Redacted plaintext API keys in frontend state & debug copy (`SEC-04`):** `App.tsx` strips `api_key` from root state and redacts it in `copyDebugInfo()`; `Configuration.tsx` no longer passes raw keys up via `onSave`.
+- **Closed cross-provider credential leakage (`SEC-05`):** `POST /characters/audition` now verifies `config.type == "openai"` before contacting OpenAI; `POST /providers/save` clears the stored key when switching providers with a blank key field.
+- **SSRF & local file read containment (`SEC-06`):** `GET /providers/local/models` requires loopback URLs; `ExportService`, `VideoEngine`, and `comic_parser` validate external URLs against private/loopback/metadata IPs (`follow_redirects=False`) and restrict local file reads strictly to `STATIC_DIR`.
+- **Fail-closed v2 encryption with per-install random key (`SEC-07`):** `crypto_utils.py` now derives keys with 600,000-iteration PBKDF2-HMAC-SHA256 (`enc:v2:`), auto-generates a per-install random secret in `.cinematrix.key` when `STORYBOARD_SECRET_KEY` is unset, fails closed on encryption errors, and retains transparent read-only decryption for legacy `enc:` tokens.
+- **Upload, XML & duration DoS hardening (`SEC-08`):** Added shared `backend/security_utils.py` enforcing ZIP entry-count (500) and uncompressed-size budgets (50 MB total / 10 MB per member) across `.cbz`, `.epub`, and `.docx`; rejected XML `<!DOCTYPE`/`<!ENTITY` declarations; clamped audio (`0.5–60s`) and animatic (`0.5–15s`) durations and rejected `NaN`/`Inf`.
+- **Completed privacy-first opt-in cloud image fallback (`SEC-09`):** Added `allow_cloud_image_fallback` column/schema/UI toggle (default `False`), removed unconditional Pollinations.ai calls from `main.py` and the `onError` Pollinations rewrite from `StoryboardGallery.tsx`.
+- **Prompt-injection delimiting (`SEC-10`):** Delimited untrusted screenplay and Knowledge Base context in `StoryboardEngine` prompts and sanitized/capped `knowledge_base.learn()` entries.
+- **Resolved AGPL-3.0 license conflict & supply-chain debt (`SEC-11`):** Removed AGPL-3.0 `PyMuPDF` (now uses permissively licensed `pypdf` + `pdfplumber`), aligned `README.md` with MIT `LICENSE`, ran `npm audit fix` (16 → 8 dev-only vulnerabilities), and re-enabled Dependabot (`open-pull-requests-limit: 5`).
+- **Fixed tautological governance check (`SEC-12`):** Pinned `EXPECTED_GOVERNANCE_SHA256` in `governance.py` and made `boot_verify()` halt via `RuntimeError` on mismatch.
+- **CSV formula neutralization, safe filenames, narrow CORS & sanitized 500s (`SEC-13`):** Sanitized exported CSV cells and `Content-Disposition` filename slugs; narrowed CORS to explicit frontend loopback origins; replaced raw HTTP 500 exception disclosure with correlation `error_id`.
+
+### 🐛 Fixed — Workflow, Runtime & Packaging Integrity
+
+- **Audio API `NameError: base64` crashes (`CRIT-01`):** Imported `base64` at top scope in `main.py`, vectorized `AudioScoringEngine` in NumPy (~100× speedup), added smooth chord crossfades, and fixed `rain_storm` / `gunshot_reverb` synthesis.
+- **Image fallback `NameError: random` & `LocalProvider(base_url=None)` (`CRIT-02`):** Removed unimported `random` fallback; defaulted `LocalProvider` cleanly and made `LocalProvider.generate_image()` raise `NotImplementedError` instead of returning a sentence string.
+- **Batch master-reel signature mismatch & temp clip leak (`CRIT-03`, `ARCH-03`):** Fixed `VideoEngine.compile_master_reel()` call in `generate_all_project_animatics`, switched intermediate clips to `tempfile.TemporaryDirectory()` (eliminating `static/videos/` leaks), added aspect-ratio-preserving cover crop, and replaced `os._exit(0)` with graceful `SIGINT` shutdown.
+- **Dialogue cue preservation (`CRIT-04`):** Preserved speaker cues and newline boundaries in `fountain_parser.py`, `fdx_parser.py`, and `script_parser.py`, fixing Virtual Table Read speaker extraction and Fountain round-trip export.
+- **OpenAI `gpt-image-1` API compatibility (`CRIT-05`):** Updated `OpenAIProvider.generate_image()` to use `1536x1024`, `quality="medium"`, and decode `b64_json` data URIs.
+- **`.cbz` & Graphic Novel Print PDF artwork (`CRIT-06`, `CRIT-07`):** `create_cbz_package()` now embeds real PNG pages (round-trippable by `parse_cbz()`); `GraphicNovelEngine.generate_print_pdf()` and `GraphicNovelStudio.tsx` now embed panel artwork with CMYK print colors.
+- **Script revisioning, 404 semantics, `.cbr` handling & UI fixes (`CRIT-08`, `CRIT-09`):** Enforced SQLite `PRAGMA foreign_keys=ON` + `WAL`, transactional `version + 1` on re-upload, HTTP 404 on missing projects, explicit 400 on `.cbr`, async `GoogleProvider` calls, modern Anthropic/Groq/Google defaults, TableRead timer/bounds fixes, and `benchmark_openrouter.py` decryption.
+- **Desktop bundle examples & dead code cleanup (`ARCH-01`, `ARCH-02`, `ARCH-04`):** `build_desktop.py` now packages `docs/examples/` (and excludes `.key` files), `desktop_launcher.py --smoke-test` verifies `/examples` + preview, blocking endpoints offload via `asyncio.to_thread()`, removed dead `chromadb` + `memory_service.py` / `feedback_engine.py` / `prompt_optimizer.py`, made `logging_config.py` idempotent with rotating `governance_audit.log`.
+
+### 📚 Documentation & Artifacts
+- Added [docs/AUDIT_2026-11-25.md](./AUDIT_2026-11-25.md) due-diligence audit & remediation ledger; reconciled `README.md`, `SECURITY.md`, `deploy_config.json`, `content_agreement.py`, `ScriptUploader.tsx`, `API_REFERENCE.md`, `STATUS.md`, `ROADMAP.md`, `.nexus_briefing.md`, and `docs/openclaw/README.md`.
+
+### Previously Completed Post-v3.3.0 Follow-ups
 
 ### Fixed
 

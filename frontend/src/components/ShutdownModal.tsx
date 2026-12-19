@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Power, AlertTriangle, CheckCircle, RefreshCw, X } from 'lucide-react';
-import { API_BASE } from '../utils/api';
+import { apiFetch } from '../utils/api';
 
 interface ShutdownModalProps {
     isOpen: boolean;
@@ -22,7 +22,7 @@ export const ShutdownModal: React.FC<ShutdownModalProps> = ({
         setIsShuttingDown(true);
         setError(null);
         try {
-            const resp = await fetch(`${API_BASE}/system/shutdown`, {
+            const resp = await apiFetch('/system/shutdown', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
             });

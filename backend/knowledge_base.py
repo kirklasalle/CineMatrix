@@ -321,6 +321,10 @@ class CinematicKnowledgeBase:
         """
         from database.models import KnowledgeEntry  # type: ignore
         entry_id = self._make_id(title + content[:32])
+        # Guard against oversized or instruction-injection payloads in KB entries
+        clean_title = " ".join(str(title).split())[:160]
+        clean_content = " ".join(str(content).replace("<", "").replace(">", "").split())[:600]
+        clean_confidence = max(0.0, min(1.0, float(confidence)))
         db: Session = self._session_factory()
         try:
             existing = db.query(KnowledgeEntry).filter(KnowledgeEntry.id == entry_id).first()
@@ -328,18 +332,18 @@ class CinematicKnowledgeBase:
                 existing.usage_count += 1
                 existing.confidence = min(1.0, existing.confidence + 0.02)
                 db.commit()
-                logger.debug(f"KB: Reinforced existing entry '{title}' (confidence={existing.confidence:.2f})")
+                logger.debug(f"KB: Reinforced existing entry '{clean_title}' (confidence={existing.confidence:.2f})")
                 return entry_id
 
             ke = KnowledgeEntry(
                 id=entry_id,
                 knowledge_type=knowledge_type,
-                title=title,
-                content=content,
+                title=clean_title,
+                content=clean_content,
                 genre=genre,
                 tags=json.dumps(tags or []),
                 source=source,
-                confidence=confidence,
+                confidence=clean_confidence,
                 usage_count=0,
                 created_at=utc_now(),
             )
@@ -379,10 +383,21 @@ class CinematicKnowledgeBase:
 
             entries = query.all()
 
-            # Score: confidence × log(1 + usage_count) — reward proven wisdom
+            # Score: confidence × log(1 + usage_count) × temporal recency decay (CRIT-05)
             import math
+            now = utc_now()
+
             def wisdom_score(e):
-                return e.confidence * math.log1p(e.usage_count + 1)
+                age_days = 0.0
+                if e.created_at is not None:
+                    created = e.created_at
+                    if created.tzinfo is None and now.tzinfo is not None:
+                        created = created.replace(tzinfo=now.tzinfo)
+                    elif created.tzinfo is not None and now.tzinfo is None:
+                        created = created.replace(tzinfo=None)
+                    age_days = max(0.0, (now - created).total_seconds() / 86400.0)
+                decay = math.exp(-0.005 * age_days)  # half-life ~138 days
+                return e.confidence * math.log1p(e.usage_count + 1) * decay
 
             entries.sort(key=wisdom_score, reverse=True)
             selected = entries[:limit]

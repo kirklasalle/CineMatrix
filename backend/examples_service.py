@@ -436,7 +436,7 @@ def resolve_example_path(category: str, filename: str) -> str:
     base = os.path.realpath(EXAMPLES_BASE_DIR)
     candidate = os.path.realpath(os.path.join(base, category, filename))
 
-    if candidate != base and not candidate.startswith(base + os.sep):
+    if candidate == base or not candidate.startswith(base + os.sep):
         raise ValueError(f"Example path escapes the examples directory: {category}/{filename}")
 
     return candidate
@@ -448,7 +448,7 @@ def read_example_content(category: str, filename: str) -> Dict[str, Any]:
     Returns metadata and raw text / preview string.
     """
     file_path = resolve_example_path(category, filename)
-    if not os.path.exists(file_path):
+    if not os.path.isfile(file_path):
         raise FileNotFoundError(f"Example file not found: {category}/{filename}")
 
     ext = filename.rsplit(".", 1)[-1].lower()
@@ -465,11 +465,16 @@ def read_example_content(category: str, filename: str) -> Dict[str, Any]:
         text_preview = extract_docx_text(file_bytes)
     elif ext == "pdf":
         try:
-            import fitz
-            doc = fitz.open(stream=file_bytes, filetype="pdf")
-            text_preview = "\n".join([page.get_text() or "" for page in doc])
+            import pypdf  # type: ignore
+            reader = pypdf.PdfReader(io.BytesIO(file_bytes))
+            text_preview = "\n".join([page.extract_text() or "" for page in reader.pages])
         except Exception:
-            text_preview = "[PDF Screenplay Document — Binary]"
+            try:
+                import pdfplumber  # type: ignore
+                with pdfplumber.open(io.BytesIO(file_bytes)) as pdf:
+                    text_preview = "\n".join([page.extract_text() or "" for page in pdf.pages])
+            except Exception:
+                text_preview = "[PDF Screenplay Document — Binary]"
     elif ext == "cbz":
         from parsers.comic_parser import parse_cbz
         res = parse_cbz(file_bytes)

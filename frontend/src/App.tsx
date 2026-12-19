@@ -10,6 +10,7 @@ import { GraphicNovelStudio } from './components/GraphicNovelStudio'
 import { ExampleScriptsHub, ExampleScriptMeta } from './components/ExampleScriptsHub'
 import { ShutdownModal } from './components/ShutdownModal'
 import { NleShortcutsModal } from './components/NleShortcutsModal'
+import { ProductionPipelineRail, PipelineStageView } from './components/ProductionPipelineRail'
 import { useNleKeyboardShortcuts, StudioView } from './hooks/useNleKeyboardShortcuts'
 import { API_BASE } from './utils/api'
 
@@ -28,6 +29,7 @@ interface SavedProject {
 function App() {
     const [view, setView] = useState<'home' | 'config' | 'upload' | 'gallery' | 'characters' | 'story_doctor' | 'table_read' | 'graphic_novel' | 'examples'>('home');
     const [projectId, setProjectId] = useState<string | null>(null);
+    const [focusedSceneNumber, setFocusedSceneNumber] = useState<number | undefined>(undefined);
     const [config, setConfig] = useState<any>(null);
     const [projects, setProjects] = useState<SavedProject[]>([]);
     const [loadingProjects, setLoadingProjects] = useState(false);
@@ -44,6 +46,10 @@ function App() {
     useNleKeyboardShortcuts({
         currentView: view as StudioView,
         onNavigate: (targetView) => {
+            if (targetView === 'upload' && !projectId) {
+                handleCreateProject();
+                return;
+            }
             if (['gallery', 'characters', 'story_doctor', 'table_read', 'graphic_novel'].includes(targetView) && !projectId && projects.length > 0) {
                 setProjectId(projects[0].id);
             }
@@ -111,13 +117,15 @@ function App() {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ name: 'New Storyboard Project', description: 'AI Screenplay Analysis' })
             });
+            if (!resp.ok) {
+                throw new Error(`Project creation failed (HTTP ${resp.status})`);
+            }
             const data = await resp.json();
             setProjectId(data.id);
             setView('upload');
-        } catch (e) {
+        } catch (e: any) {
             console.error(e);
-            setProjectId('demo-id-' + Math.random().toString(36).substr(2, 9));
-            setView('upload');
+            setGlobalErrors(prev => [...prev, `${new Date().toLocaleTimeString()}: Could not create project — ensure CineMatrix backend is running.`].slice(-20));
         }
     };
 
@@ -180,7 +188,13 @@ function App() {
     };
 
     const handleConfigSave = (newConfig: any) => {
-        setConfig(newConfig);
+        if (!newConfig) {
+            setConfig(null);
+            return;
+        }
+        // SECURITY (SEC-04): Never retain plaintext API keys in root App state.
+        const { api_key: _redacted, ...safeConfig } = newConfig;
+        setConfig({ ...safeConfig, api_key: '' });
     };
 
     // Global Debug State
@@ -196,18 +210,21 @@ function App() {
     }, []);
 
     const copyDebugInfo = () => {
+        const sanitizedConfig = config
+            ? { ...config, api_key: config.has_api_key ? '[REDACTED]' : '' }
+            : null;
         const info = {
             timestamp: new Date().toISOString(),
             userAgent: navigator.userAgent,
             currentView: view,
             projectId,
-            config,
-            backendUrl: 'http://127.0.0.1:8000',
+            config: sanitizedConfig,
+            backendUrl: API_BASE,
             errors: globalErrors,
             localStorage: Object.keys(localStorage)
         };
         navigator.clipboard.writeText(JSON.stringify(info, null, 2));
-        alert('Debug info copied to clipboard!');
+        alert('Debug info copied to clipboard (API keys redacted)!');
     };
 
     // Calculate aggregated stats
@@ -549,6 +566,18 @@ function App() {
                     </div>
                 )}
 
+                {/* Guided 6-Stage All-Acts Production Pipeline Rail (PROD-01) */}
+                {projectId && ['upload', 'story_doctor', 'characters', 'gallery', 'table_read', 'graphic_novel'].includes(view) && (
+                    <ProductionPipelineRail
+                        projectId={projectId}
+                        currentView={view as PipelineStageView}
+                        onNavigate={(target) => {
+                            setFocusedSceneNumber(undefined);
+                            setView(target);
+                        }}
+                    />
+                )}
+
                 {view === 'examples' && (
                     <ExampleScriptsHub
                         onSelectExample={handleExampleSelected}
@@ -565,7 +594,11 @@ function App() {
                 )}
 
                 {view === 'gallery' && projectId && (
-                    <StoryboardGallery projectId={projectId} config={config} />
+                    <StoryboardGallery
+                        projectId={projectId}
+                        config={config}
+                        focusSceneNumber={focusedSceneNumber}
+                    />
                 )}
 
                 {view === 'characters' && (
@@ -573,11 +606,20 @@ function App() {
                 )}
 
                 {view === 'story_doctor' && (
-                    <StoryDoctorView projectId={projectId} />
+                    <StoryDoctorView
+                        projectId={projectId}
+                        onJumpToScene={(sceneNum, targetView) => {
+                            setFocusedSceneNumber(sceneNum);
+                            setView(targetView);
+                        }}
+                    />
                 )}
 
                 {view === 'table_read' && (
-                    <TableReadStudio projectId={projectId} />
+                    <TableReadStudio
+                        projectId={projectId}
+                        initialSceneNumber={focusedSceneNumber}
+                    />
                 )}
 
                 {view === 'graphic_novel' && (

@@ -1,30 +1,51 @@
 """
-Storyboard AI — Master Cinematic Export Service (Oscar / Level 3).
-Generates high-resolution PDF Storyboard Presentation Decks and ZIP image archives.
+CineMatrix Studio — Master Cinematic Export Service (Oscar / Level 3).
+Generates high-resolution PDF Storyboard Presentation Decks and ZIP image archives
+with SSRF protection, static-directory containment, and CSV formula sanitization.
 """
-from reportlab.lib.pagesizes import letter, landscape
-from reportlab.pdfgen import canvas
-from reportlab.lib.utils import ImageReader, simpleSplit
-from reportlab.lib.colors import HexColor
-from typing import List, Dict, Any, Optional
-import zipfile
+import base64
+import csv
+import datetime
 import io
+import logging
 import os
 import re
-import base64
-import logging
-import datetime
+import zipfile
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
 import httpx
+from reportlab.lib.colors import HexColor
+from reportlab.lib.pagesizes import landscape, letter
+from reportlab.lib.utils import ImageReader, simpleSplit
+from reportlab.pdfgen import canvas
+
+try:
+    from security_utils import (  # type: ignore
+        sanitize_csv_cell,
+        validate_external_image_url,
+        validate_static_file_path,
+    )
+except ImportError:
+    from backend.security_utils import (  # type: ignore
+        sanitize_csv_cell,
+        validate_external_image_url,
+        validate_static_file_path,
+    )
 
 logger = logging.getLogger("storyboard.export")
+
+
+def _static_dir() -> Path:
+    return Path(os.environ.get("CINEMATRIX_STATIC_DIR") or (Path(__file__).resolve().parent / "static"))
 
 
 class ExportService:
     @staticmethod
     def _fetch_image_reader(image_path_or_url: Optional[str], timeout: float = 8.0) -> Optional[ImageReader]:
         """
-        Converts a local path, base64 data URI, or remote HTTP URL into a ReportLab ImageReader.
-        Returns None if the image cannot be loaded.
+        Converts a validated static path, base64 data URI, or SSRF-safe HTTP URL
+        into a ReportLab ImageReader. Returns None if the image cannot be loaded.
         """
         if not image_path_or_url or not isinstance(image_path_or_url, str):
             return None
@@ -40,27 +61,29 @@ class ExportService:
                 image_bytes = base64.b64decode(base64_data)
                 return ImageReader(io.BytesIO(image_bytes))
             except Exception as e:
-                logger.warning(f"EXPORT: Failed to decode base64 image: {e}")
+                logger.warning("EXPORT: Failed to decode base64 image: %s", e)
                 return None
 
-        # 2. Remote HTTP/HTTPS URL
-        if clean_path.startswith("http://") or clean_path.startswith("https://"):
+        # 2. Remote HTTP/HTTPS URL (SSRF-validated, no blind redirects)
+        if clean_path.startswith(("http://", "https://")):
             try:
-                with httpx.Client(timeout=timeout, follow_redirects=True) as client:
-                    resp = client.get(clean_path)
+                safe_url = validate_external_image_url(clean_path)
+                with httpx.Client(timeout=timeout, follow_redirects=False) as client:
+                    resp = client.get(safe_url)
                     if resp.status_code == 200 and resp.content:
                         return ImageReader(io.BytesIO(resp.content))
-                    logger.warning(f"EXPORT: Remote image fetch failed (HTTP {resp.status_code}): {clean_path[:60]}")
+                    logger.warning("EXPORT: Remote image fetch failed (HTTP %s): %s", resp.status_code, clean_path[:60])
             except Exception as e:
-                logger.warning(f"EXPORT: Exception fetching remote image ({clean_path[:60]}): {e}")
+                logger.warning("EXPORT: Rejected/failed remote image (%s): %s", clean_path[:60], e)
                 return None
 
-        # 3. Local file path
-        if os.path.exists(clean_path):
+        # 3. Local file path — strictly confined to STATIC_DIR
+        static_file = validate_static_file_path(clean_path, _static_dir())
+        if static_file is not None:
             try:
-                return ImageReader(clean_path)
+                return ImageReader(str(static_file))
             except Exception as e:
-                logger.warning(f"EXPORT: Failed to read local image ({clean_path}): {e}")
+                logger.warning("EXPORT: Failed to read local image (%s): %s", static_file, e)
                 return None
 
         return None
@@ -75,15 +98,11 @@ class ExportService:
     ) -> bytes:
         """
         Generates an Oscar-grade, landscape PDF Storyboard Deck.
-        Page 1: Presentation Cover Page.
-        Pages 2+: Full-bleed 16:9 Frame + Cinematography Spec Panels.
         """
         pdf_buffer = io.BytesIO()
-        # Landscape Letter: 792 wide x 612 high points
         c = canvas.Canvas(pdf_buffer, pagesize=landscape(letter))
         page_width, page_height = landscape(letter)
 
-        # Color Palette
         bg_dark = HexColor("#090D16")
         card_bg = HexColor("#111827")
         accent_indigo = HexColor("#6366F1")
@@ -97,12 +116,9 @@ class ExportService:
         # ─── COVER PAGE ────────────────────────────────────────────────────────
         c.setFillColor(bg_dark)
         c.rect(0, 0, page_width, page_height, fill=1, stroke=0)
-
-        # Decorative gradient bar at top
         c.setFillColor(accent_indigo)
         c.rect(0, page_height - 8, page_width, 8, fill=1, stroke=0)
 
-        # Main Title & Subtitle
         c.setFillColor(text_primary)
         c.setFont("Helvetica-Bold", 32)
         c.drawString(60, page_height - 120, project_name or "Untitled Project")
@@ -115,7 +131,6 @@ class ExportService:
         c.setFont("Helvetica", 11)
         c.drawString(60, page_height - 175, f"Format: {script_format.upper()}  ·  Art Direction: {storyboard_style}")
 
-        # Meta Details Box
         c.setFillColor(card_bg)
         c.roundRect(60, page_height - 380, page_width - 120, 170, 10, fill=1, stroke=1)
         c.setStrokeColor(border_subtle)
@@ -129,9 +144,8 @@ class ExportService:
         c.drawString(85, page_height - 270, f"Total Visual Frames: {len(frames)}")
         c.drawString(85, page_height - 290, f"Generated On: {datetime.date.today().strftime('%B %d, %Y')}")
         c.drawString(85, page_height - 310, "Resolution Spec: 16:9 Cinematic Aspect Ratio")
-        c.drawString(85, page_height - 330, "AI Engine: Storyboard AI Triple-Pass Narrative Orchestrator")
+        c.drawString(85, page_height - 330, "AI Engine: CineMatrix Studio Narrative Orchestrator")
 
-        # Quote / Philosophy Block
         c.setFillColor(text_muted)
         c.setFont("Helvetica-Oblique", 10)
         quote_text = '“Every element is used because the story demands it — not as a syntax exercise.”'
@@ -139,35 +153,31 @@ class ExportService:
 
         c.setFont("Helvetica-Bold", 8)
         c.setFillColor(HexColor("#475569"))
-        c.drawCentredString(page_width / 2.0, 75, "STORYBOARD AI  ·  GOVERNED BY KIRK LASALLE'S 10 LAWS")
+        c.drawCentredString(page_width / 2.0, 75, "CINEMATRIX STUDIO  ·  GOVERNED BY KIRK LASALLE'S 10 LAWS")
 
         c.showPage()
 
-        # ─── FRAME PAGES (1 Scene per Page) ───────────────────────────────────
-        total_pages = len(frames) + 1  # 1 cover + N frames
+        # ─── FRAME PAGES ───────────────────────────────────────────────────────
+        total_pages = len(frames) + 1
 
         for idx, frame in enumerate(frames):
             page_num = idx + 2
 
-            # Background
             c.setFillColor(bg_dark)
             c.rect(0, 0, page_width, page_height, fill=1, stroke=0)
 
-            # Top Header Bar
             c.setFillColor(card_bg)
             c.rect(0, page_height - 50, page_width, 50, fill=1, stroke=0)
             c.setStrokeColor(border_subtle)
             c.setLineWidth(1)
             c.line(0, page_height - 50, page_width, page_height - 50)
 
-            # Scene Title & Number
             c.setFillColor(accent_indigo)
             c.setFont("Helvetica-Bold", 14)
             scene_num = frame.get("scene_number", idx + 1)
             heading = frame.get("heading", f"Scene {scene_num}")
             c.drawString(30, page_height - 32, f"SCENE {scene_num}: {heading.upper()}")
 
-            # Intensity Badge in Header
             intensity_type = frame.get("intensity_type", "Scene")
             intensity_score = frame.get("intensity_score", 5.0)
             if intensity_score is None:
@@ -178,7 +188,6 @@ class ExportService:
             c.setFont("Helvetica-Bold", 10)
             c.drawRightString(page_width - 30, page_height - 32, f"{intensity_type.upper()}  ({round(float(intensity_score) * 10)}%)")
 
-            # ── LEFT COLUMN: 16:9 IMAGE AREA (Width: 420, Height: 236 pt) ──
             img_x = 30
             img_y = page_height - 320
             img_w = 420
@@ -193,7 +202,7 @@ class ExportService:
                 try:
                     c.drawImage(img_reader, img_x, img_y, width=img_w, height=img_h, preserveAspectRatio=True, anchor='c')
                 except Exception as e:
-                    logger.warning(f"EXPORT: drawImage error: {e}")
+                    logger.warning("EXPORT: drawImage error: %s", e)
                     c.setFillColor(text_muted)
                     c.setFont("Helvetica-Bold", 12)
                     c.drawCentredString(img_x + img_w / 2.0, img_y + img_h / 2.0, "[Visual Render Error]")
@@ -204,7 +213,6 @@ class ExportService:
                 c.setFont("Helvetica", 9)
                 c.drawCentredString(img_x + img_w / 2.0, img_y + img_h / 2.0 - 10, "Visual generation pending or cached locally")
 
-            # ── LEFT BOTTOM: Visual Description Box ──
             desc_y = 50
             desc_h = img_y - desc_y - 15
             c.setFillColor(card_bg)
@@ -221,11 +229,10 @@ class ExportService:
             text_obj = c.beginText(img_x + 15, desc_y + desc_h - 36)
             text_obj.setFont("Helvetica", 9)
             text_obj.setLeading(12)
-            for line in lines[:8]:  # Max lines in box
+            for line in lines[:8]:
                 text_obj.textLine(line)
             c.drawText(text_obj)
 
-            # ── RIGHT COLUMN: Cinematography & Directing Specs ──
             right_x = img_x + img_w + 20
             right_w = page_width - right_x - 30
             right_y = 50
@@ -234,12 +241,10 @@ class ExportService:
             c.setFillColor(card_bg)
             c.roundRect(right_x, right_y, right_w, right_h, 8, fill=1, stroke=1)
 
-            # Spec Card Header
             c.setFillColor(accent_indigo)
             c.setFont("Helvetica-Bold", 11)
             c.drawString(right_x + 18, right_y + right_h - 25, "CINEMATOGRAPHY SPECIFICATIONS")
 
-            # Spec Fields
             specs = [
                 ("SHOT TYPE", frame.get("shot_type") or "Medium Shot"),
                 ("CAMERA MOVEMENT", frame.get("camera_movement") or "Static"),
@@ -256,10 +261,8 @@ class ExportService:
                 c.setFillColor(text_primary)
                 c.setFont("Helvetica", 10)
                 c.drawString(right_x + 18, spec_curr_y - 14, str(val))
-
                 spec_curr_y -= 38
 
-            # Moment Summary / Director's Note
             moment = frame.get("moment_summary")
             if moment:
                 c.setStrokeColor(border_subtle)
@@ -279,10 +282,9 @@ class ExportService:
                     m_obj.textLine(m_line)
                 c.drawText(m_obj)
 
-            # ── FOOTER ──
             c.setFillColor(text_muted)
             c.setFont("Helvetica", 8)
-            c.drawString(30, 22, f"Storyboard AI  ·  Project: {project_name}")
+            c.drawString(30, 22, f"CineMatrix Studio  ·  Project: {project_name}")
             c.drawRightString(page_width - 30, 22, f"Page {page_num} of {total_pages}")
 
             c.showPage()
@@ -295,71 +297,68 @@ class ExportService:
     def generate_zip_bytes(
         cls,
         project_name: str,
-        frames: List[Dict[str, Any]]
+        frames: List[Dict[str, Any]],
     ) -> bytes:
         """
-        Packs all available rendered storyboard frame images into a downloadable ZIP archive.
-        Also attaches a formatted shot-list CSV inside the zip.
+        Packs validated storyboard frame images and a formula-safe shot-list CSV
+        into a downloadable ZIP archive.
         """
-        import csv
-
         zip_buffer = io.BytesIO()
-        with zipfile.ZipFile(zip_buffer, 'w', compression=zipfile.ZIP_DEFLATED) as zipf:
-            # 1. Add Shot List CSV
+        with zipfile.ZipFile(zip_buffer, "w", compression=zipfile.ZIP_DEFLATED) as zipf:
             csv_output = io.StringIO()
             writer = csv.writer(csv_output)
             writer.writerow([
                 "Scene #", "Heading", "Shot Type", "Camera Movement", "Lens",
-                "Lighting", "Intensity Score", "Intensity Type", "Moment Summary", "Description"
+                "Lighting", "Intensity Score", "Intensity Type", "Moment Summary", "Description",
             ])
             for f in frames:
                 writer.writerow([
-                    f.get("scene_number", ""),
-                    f.get("heading", ""),
-                    f.get("shot_type", ""),
-                    f.get("camera_movement", ""),
-                    f.get("lens", ""),
-                    f.get("lighting", ""),
-                    f.get("intensity_score", ""),
-                    f.get("intensity_type", ""),
-                    f.get("moment_summary", ""),
-                    f.get("description", ""),
+                    sanitize_csv_cell(f.get("scene_number", "")),
+                    sanitize_csv_cell(f.get("heading", "")),
+                    sanitize_csv_cell(f.get("shot_type", "")),
+                    sanitize_csv_cell(f.get("camera_movement", "")),
+                    sanitize_csv_cell(f.get("lens", "")),
+                    sanitize_csv_cell(f.get("lighting", "")),
+                    sanitize_csv_cell(f.get("intensity_score", "")),
+                    sanitize_csv_cell(f.get("intensity_type", "")),
+                    sanitize_csv_cell(f.get("moment_summary", "")),
+                    sanitize_csv_cell(f.get("description", "")),
                 ])
             zipf.writestr("shot_list.csv", csv_output.getvalue().encode("utf-8"))
 
-            # 2. Add Frame Images
             for idx, frame in enumerate(frames):
                 img_path = frame.get("image_path")
-                if not img_path:
+                if not img_path or not isinstance(img_path, str):
                     continue
 
                 scene_num = frame.get("scene_number", idx + 1)
-                intensity_slug = re.sub(r'[^a-zA-Z0-9]', '_', frame.get("intensity_type", "scene")).lower()
+                intensity_slug = re.sub(r"[^a-zA-Z0-9]", "_", frame.get("intensity_type", "scene")).lower()
                 clean_filename = f"scene_{scene_num:02d}_{intensity_slug}.png"
+                clean_ref = img_path.strip()
 
-                # Check Base64
-                if img_path.startswith("data:image/"):
+                if clean_ref.startswith("data:image/"):
                     try:
-                        base64_data = img_path.split(",", 1)[1] if "," in img_path else img_path
+                        base64_data = clean_ref.split(",", 1)[1] if "," in clean_ref else clean_ref
                         image_bytes = base64.b64decode(base64_data)
                         zipf.writestr(f"frames/{clean_filename}", image_bytes)
                     except Exception as e:
-                        logger.warning(f"ZIP: Could not decode base64 frame {scene_num}: {e}")
-                # Check HTTP URL
-                elif img_path.startswith("http://") or img_path.startswith("https://"):
+                        logger.warning("ZIP: Could not decode base64 frame %s: %s", scene_num, e)
+                elif clean_ref.startswith(("http://", "https://")):
                     try:
-                        with httpx.Client(timeout=8.0, follow_redirects=True) as client:
-                            resp = client.get(img_path)
-                            if resp.status_code == 200:
+                        safe_url = validate_external_image_url(clean_ref)
+                        with httpx.Client(timeout=8.0, follow_redirects=False) as client:
+                            resp = client.get(safe_url)
+                            if resp.status_code == 200 and resp.content:
                                 zipf.writestr(f"frames/{clean_filename}", resp.content)
                     except Exception as e:
-                        logger.warning(f"ZIP: Could not download frame {scene_num}: {e}")
-                # Check local path
-                elif os.path.exists(img_path):
-                    try:
-                        zipf.write(img_path, arcname=f"frames/{clean_filename}")
-                    except Exception as e:
-                        logger.warning(f"ZIP: Could not pack local frame {scene_num}: {e}")
+                        logger.warning("ZIP: Rejected/failed remote frame %s: %s", scene_num, e)
+                else:
+                    static_file = validate_static_file_path(clean_ref, _static_dir())
+                    if static_file is not None:
+                        try:
+                            zipf.write(str(static_file), arcname=f"frames/{clean_filename}")
+                        except Exception as e:
+                            logger.warning("ZIP: Could not pack local frame %s: %s", scene_num, e)
 
         zip_buffer.seek(0)
         return zip_buffer.getvalue()
@@ -373,7 +372,10 @@ class ExportService:
         """
         Packages storyboard frames into a standard .cbz comic archive with ComicInfo.xml metadata.
         """
-        from parsers.comic_parser import create_cbz_package
+        try:
+            from parsers.comic_parser import create_cbz_package  # type: ignore
+        except ImportError:
+            from backend.parsers.comic_parser import create_cbz_package  # type: ignore
         return create_cbz_package(
             title=project_name,
             frames=frames,

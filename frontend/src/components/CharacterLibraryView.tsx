@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useRef } from 'react';
-import { Users, Mic, Eye, Film, BookOpen, ChevronDown, ChevronUp, Play, Square, Volume2, Loader2, Sparkles, Check, Edit3, Save } from 'lucide-react';
-import { API_BASE } from '../utils/api';
+import { Users, Mic, Eye, Film, ChevronDown, ChevronUp, Play, Square, Volume2, Loader2, Check, Download } from 'lucide-react';
+import { API_BASE, apiFetch, resolveAssetUrl } from '../utils/api';
 
 interface Character {
     id: string;
@@ -10,6 +10,8 @@ interface Character {
     age_range: string;
     wardrobe: string;
     visual_prompt: string;
+    reference_image?: string;
+    turnaround_image?: string;
     voice_id: string;
     voice_description: string;
     is_lead: boolean;
@@ -24,6 +26,8 @@ interface Archetype {
     jungian_archetype: string;
     genre_type: string;
     visual_prompt: string;
+    reference_image?: string;
+    turnaround_image?: string;
     voice_id: string;
     voice_description: string;
     visual_style_notes: string;
@@ -95,6 +99,7 @@ export const CharacterLibraryView: React.FC<CharacterLibraryViewProps> = ({ proj
     const [playingKey, setPlayingKey] = useState<string | null>(null);
     const [customAuditionText, setCustomAuditionText] = useState<Record<string, string>>({});
     const [savedNotice, setSavedNotice] = useState<string | null>(null);
+    const [generatingTurnaroundId, setGeneratingTurnaroundId] = useState<string | null>(null);
     const currentAudioRef = useRef<HTMLAudioElement | null>(null);
 
     useEffect(() => {
@@ -198,6 +203,29 @@ export const CharacterLibraryView: React.FC<CharacterLibraryViewProps> = ({ proj
             }
         } catch (e) {
             console.error('Failed to update character voice', e);
+        }
+    };
+
+    const handleGenerateTurnaround = async (charId: string, charName: string) => {
+        if (!projectId) return;
+        setGeneratingTurnaroundId(charId);
+        try {
+            const resp = await apiFetch(`/projects/${projectId}/characters/${charId}/generate-turnaround`, {
+                method: 'POST',
+            });
+            if (resp.ok) {
+                const data = await resp.json();
+                setProjectChars(prev => prev.map(c => c.id === charId
+                    ? { ...c, turnaround_image: data.turnaround_image, reference_image: data.turnaround_image }
+                    : c
+                ));
+                setSavedNotice(`4-Angle Turnaround Sheet locked for ${charName}`);
+                setTimeout(() => setSavedNotice(null), 4000);
+            }
+        } catch (e) {
+            console.error('Turnaround generation failed', e);
+        } finally {
+            setGeneratingTurnaroundId(null);
         }
     };
 
@@ -312,17 +340,37 @@ export const CharacterLibraryView: React.FC<CharacterLibraryViewProps> = ({ proj
                                     </div>
                                 )}
 
-                                {/* Visual Consistency Prompt */}
-                                {c.visual_prompt && (
-                                    <div>
-                                        <p className="text-[9px] font-bold uppercase tracking-widest text-slate-500 mb-1 flex items-center gap-1.5">
-                                            <Film className="w-3 h-3 text-indigo-400" /> Injected Image Consistency Prompt
+                                {/* Visual Consistency Prompt & 4-Angle Turnaround Sheet (NOV-03) */}
+                                <div className="space-y-3">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <p className="text-[9px] font-bold uppercase tracking-widest text-slate-500 flex items-center gap-1.5">
+                                            <Film className="w-3 h-3 text-indigo-400" /> Visual Reference &amp; 4-Angle Turnaround
                                         </p>
+                                        <button
+                                            type="button"
+                                            onClick={() => handleGenerateTurnaround(c.id, c.name)}
+                                            disabled={generatingTurnaroundId === c.id}
+                                            className="px-3 py-1 rounded-lg bg-indigo-600/20 hover:bg-indigo-600/35 border border-indigo-500/30 text-indigo-300 text-[10px] font-bold flex items-center gap-1.5 disabled:opacity-40 transition-all"
+                                        >
+                                            {generatingTurnaroundId === c.id ? <Loader2 className="w-3 h-3 animate-spin" /> : <Eye className="w-3 h-3" />}
+                                            <span>{c.turnaround_image ? 'Regenerate Turnaround' : 'Generate 4-Angle Turnaround'}</span>
+                                        </button>
+                                    </div>
+                                    {(c.turnaround_image || c.reference_image) && (
+                                        <div className="aspect-video max-w-md rounded-xl overflow-hidden border border-indigo-500/25 bg-slate-950">
+                                            <img
+                                                src={resolveAssetUrl(c.turnaround_image || c.reference_image)}
+                                                alt={`${c.name} turnaround model sheet`}
+                                                className="w-full h-full object-cover"
+                                            />
+                                        </div>
+                                    )}
+                                    {c.visual_prompt && (
                                         <p className="text-[10px] text-indigo-300 font-mono bg-indigo-500/5 border border-indigo-500/10 rounded-lg px-3 py-2">
                                             {c.visual_prompt}
                                         </p>
-                                    </div>
-                                )}
+                                    )}
+                                </div>
 
                                 {/* Voice Casting & Interactive Audition Suite */}
                                 <div className="p-4 bg-slate-900/60 rounded-xl border border-white/5 space-y-3">
@@ -473,14 +521,28 @@ export const CharacterLibraryView: React.FC<CharacterLibraryViewProps> = ({ proj
 
     return (
         <div className="max-w-4xl mx-auto space-y-6 animate-in fade-in duration-500">
-            <div className="flex items-center gap-3">
-                <div className="p-3 bg-indigo-500/10 rounded-2xl border border-indigo-500/20">
-                    <Users className="w-8 h-8 text-indigo-400" />
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="flex items-center gap-3">
+                    <div className="p-3 bg-indigo-500/10 rounded-2xl border border-indigo-500/20">
+                        <Users className="w-8 h-8 text-indigo-400" />
+                    </div>
+                    <div>
+                        <h3 className="text-3xl font-black tracking-tight text-white">Character Casting &amp; Archetype Library</h3>
+                        <p className="text-slate-400 text-sm">Visual consistency profiles, TTS voice auditions, and 14,000+ archetype taxonomy</p>
+                    </div>
                 </div>
-                <div>
-                    <h3 className="text-3xl font-black tracking-tight text-white">Character Casting &amp; Archetype Library</h3>
-                    <p className="text-slate-400 text-sm">Visual consistency profiles, TTS voice auditions, and 14,000+ archetype taxonomy</p>
-                </div>
+
+                {projectId && projectChars.length > 0 && (
+                    <a
+                        href={`${API_BASE}/projects/${projectId}/export/character-lookbook.pdf`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-2xl text-xs font-bold transition-all flex items-center gap-2 shadow-lg shadow-indigo-600/20 shrink-0 w-fit"
+                    >
+                        <Download className="w-3.5 h-3.5" />
+                        <span>Export Look-Book PDF</span>
+                    </a>
+                )}
             </div>
 
             <div className="flex items-center gap-1 bg-slate-900/50 rounded-xl p-1 border border-white/5 w-fit">

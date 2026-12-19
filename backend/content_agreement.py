@@ -46,16 +46,18 @@ are irrevocable and binding upon submission:
    (b) Extracting distilled cinematic and storytelling insights for the
        purpose of improving the Service's AI knowledge base.
 
-2. WHAT IS RETAINED — THE MEMORY MODEL
-   Storyboard AI operates on a "human memory" model:
-   (a) Only distilled insights, patterns, and craft wisdom are retained
-       in the Cinematic Knowledge Base. These are general, transferable
-       lessons — not verbatim content.
-   (b) Raw submitted content is NOT stored permanently. It is held only
-       for the duration of the active analysis session.
-   (c) What the system learns is equivalent to what a human cinematographer
-       or story analyst would remember after reading a script: technique,
-       pattern, structure, and emotional truth — not the specific words.
+2. WHAT IS RETAINED — LOCAL-FIRST PROJECT STORAGE & KNOWLEDGE MODEL
+   CineMatrix Studio runs locally on your machine:
+   (a) Uploaded scripts, parsed scenes, characters, and storyboard frames are
+       saved locally in your private SQLite project database so you can reload,
+       edit, and export projects across sessions. Deleting a project deletes
+       its stored script, scenes, frames, and characters from the database.
+   (b) CineMatrix does not operate a central cloud database and does not upload
+       your scripts to CineMatrix servers. Outbound transmission occurs only to
+       the AI provider you explicitly configure (and optional cloud image
+       fallback only if you explicitly enable it in Provider Configuration).
+   (c) Only distilled, transferable craft insights (never verbatim script text)
+       are stored in the local Cinematic Knowledge Base.
 
 3. COPYRIGHT RETENTION
    The Submitter retains full copyright to all submitted original work.
@@ -122,19 +124,19 @@ CONTENT_AGREEMENT_SHA256 = hashlib.sha256(
 
 # ── Short summary for UI display ──────────────────────────────────────────────
 CONTENT_AGREEMENT_SUMMARY = (
-    "By uploading, you grant Storyboard AI an irrevocable license to analyze "
-    "your work and learn from it — like a human reader who learns craft and "
-    "pattern, not verbatim content. You retain full copyright. Only distilled "
-    "cinematic insights are added to our Knowledge Base. Raw content is never "
-    "stored permanently. Governed by Kirk LaSalle's 10 Laws."
+    "You retain full copyright to your work. Uploaded scripts are stored locally "
+    "in your private SQLite project database so you can reopen and export projects "
+    "(and are permanently removed when you delete a project). Only distilled "
+    "craft insights are added to the local Knowledge Base. No data is sent to "
+    "third parties except the AI provider you configure. Governed by Kirk LaSalle's 10 Laws."
 )
 
 CONTENT_AGREEMENT_BULLET_POINTS = [
     "You keep full copyright to your work",
-    "Raw content is analyzed then discarded — never permanently stored",
-    "Only distilled craft insights are retained in our Cinematic Knowledge Base",
-    "No personally identifiable information is stored",
-    "This license is irrevocable upon submission",
+    "Scripts are stored locally on your machine in SQLite (delete project to remove)",
+    "Only distilled craft insights are retained in the local Cinematic Knowledge Base",
+    "No personally identifiable information is stored in the Knowledge Base",
+    "Outbound calls go only to the AI provider you configure (cloud image fallback is opt-in)",
     "Governed by the 10 Laws — privacy, equity, and transparency are absolute",
 ]
 
@@ -142,9 +144,9 @@ CONTENT_AGREEMENT_BULLET_POINTS = [
 def get_agreement() -> dict:
     """Return the full content agreement for API and UI consumption."""
     return {
-        "version": "1.0",
-        "effective_date": "2026-07-03",
-        "status": "IMMUTABLE",
+        "version": "1.1",
+        "effective_date": "2026-11-25",
+        "status": "ACTIVE",
         "integrity_sha256": CONTENT_AGREEMENT_SHA256,
         "full_text": CONTENT_AGREEMENT_TEXT.strip(),
         "summary": CONTENT_AGREEMENT_SUMMARY,

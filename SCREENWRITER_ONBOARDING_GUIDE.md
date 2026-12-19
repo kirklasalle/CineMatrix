@@ -88,7 +88,7 @@ CineMatrix organizes your creative pre-production into 9 specialized workspaces:
 #### Studio 3: Storyboard Gallery & Camera Direction
 - **Camera Types**: Select from Extreme Wide Shot, Master Wide, Medium Close-Up, Extreme Close-Up, Low-Angle Hero, High-Angle Bird's Eye, and Dutch Tilt.
 - **Dynamic Camera Motion**: Apply cinematic Ken Burns motion presets: *Pan Left/Right*, *Slow Push-In*, *Dramatic Pull-Back*, *Subtle Handheld Drift*.
-- **Animatic Generation**: Render stitched `.mp4` video animatics with synchronized scene audio moods and pacing.
+- **Animatic Generation**: Render browser-universal H.264 `.mp4` 24 FPS video animatics with synchronized procedural cinematic score audio.
 
 #### Studio 4: Cast & Character Consistency Vault
 - Avoid "face-drifting" in AI images. CineMatrix locks character visual traits (hair, eyes, age, costume, facial structure) across all subsequent storyboard panels.
@@ -149,10 +149,11 @@ Tap any number key (`1` through `9`) to instantly switch between studios without
 ## 5. Exporting Your Deliverables
 
 When your visual pre-production is complete, export high-prestige assets directly:
-1. **Director Pitch Deck (PDF)**: High-resolution cover, scene breakdown, character profiles, and full-color shot sheets.
-2. **Master Video Animatic (.mp4)**: Ken Burns pan/zoom stitched video reel with scene narration and mood scoring.
-3. **Graphic Novel Print Book (300 DPI PDF)**: Ready for print-on-demand publication or visual pitch meetings with studio executives.
-4. **Scene CSV Data**: Raw scene breakdowns for production coordinators and 1st Assistant Directors.
+1. **Greenlight Pitch Package (.ZIP)**: Unified executive bundle containing the Storyboard PDF Deck, All-Acts Story Doctor Coverage, Visual Character Look-Book PDF, Production Shot List CSV, Fountain Script, and Scored Master Reel MP4.
+2. **Director Pitch Deck (PDF)**: High-resolution cover, scene breakdown, and full-color shot sheets.
+3. **Master Video Animatic (.mp4)**: H.264 24 FPS Ken Burns stitched video reel with synchronized cinematic score audio.
+4. **Graphic Novel Print Book (300 DPI CMYK PDF)**: Multi-balloon lettering with CMYK trim marks, ready for print-on-demand or executive pitches.
+5. **Scene CSV Data**: Formula-safe scene breakdowns for production coordinators and 1st Assistant Directors.
 
 ---
 

@@ -236,17 +236,33 @@ def ensure_frontend_running() -> str | None:
 
 
 def find_browser_app_executable():
-    """Finds Edge or Chrome executable for frameless desktop app mode."""
-    candidates = [
-        r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
-        r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
-        os.path.expandvars(r"%LOCALAPPDATA%\Microsoft\Edge\Application\msedge.exe"),
-        r"C:\Program Files\Google\Chrome\Application\chrome.exe",
-        r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
-        os.path.expandvars(r"%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe"),
-    ]
+    """Finds Edge, Chrome, or Chromium executable across Windows, macOS, and Linux (ARCH-04)."""
+    if sys.platform == "win32":
+        candidates = [
+            r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+            r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+            os.path.expandvars(r"%LOCALAPPDATA%\Microsoft\Edge\Application\msedge.exe"),
+            r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+            r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+            os.path.expandvars(r"%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe"),
+        ]
+    elif sys.platform == "darwin":
+        candidates = [
+            "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+            "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+            "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser",
+            "/Applications/Chromium.app/Contents/MacOS/Chromium",
+        ]
+    else:
+        candidates = [
+            shutil.which("google-chrome") or "",
+            shutil.which("google-chrome-stable") or "",
+            shutil.which("chromium") or "",
+            shutil.which("chromium-browser") or "",
+            shutil.which("microsoft-edge") or "",
+        ]
     for c in candidates:
-        if os.path.exists(c):
+        if c and os.path.exists(c):
             return c
     return None
 
@@ -400,6 +416,19 @@ def run_smoke_test() -> int:
                 allowed = cors_headers.get("Access-Control-Allow-Origin")
                 if allowed not in (app_url, "*"):
                     failures.append(f"backend CORS does not allow {app_url} (got {allowed!r})")
+
+                # Verify packaged sample-script resources are discoverable and readable
+                ex_status, _, ex_body = http_get(f"{API_URL}/examples")
+                examples_list = json.loads(ex_body) if ex_status == 200 else []
+                if ex_status != 200 or len(examples_list) < 27:
+                    failures.append(f"/examples returned HTTP {ex_status} with {len(examples_list)} entries (expected 27)")
+                else:
+                    sample_ex = examples_list[0]
+                    p_status, _, p_body = http_get(
+                        f"{API_URL}/examples/{sample_ex['category']}/{sample_ex['filename']}"
+                    )
+                    if p_status != 200 or not json.loads(p_body).get("content"):
+                        failures.append(f"packaged example preview failed: HTTP {p_status}")
             except Exception as exc:
                 failures.append(f"interface check failed: {exc}")
     finally:

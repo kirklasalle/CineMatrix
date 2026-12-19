@@ -203,18 +203,17 @@ export const ScriptUploader: React.FC<ScriptUploaderProps> = ({ onUploadSuccess,
                             </span>
                         </div>
                         <p className="text-[10px] text-slate-400 leading-relaxed">
-                            By uploading, you grant Storyboard AI an irrevocable license to analyze your work
-                            and learn from it — like a skilled reader who learns <em>craft and pattern</em>,
-                            not verbatim content. <strong className="text-slate-300">You retain full copyright.</strong> Raw content
-                            is analyzed then discarded. Only distilled cinematic insights are added to our
-                            Knowledge Base. No personal data is stored.
+                            <strong className="text-slate-300">You retain full copyright to your work.</strong> Uploaded scripts
+                            are saved locally in your private SQLite project database on this machine (permanently deleted
+                            when you delete a project). Only distilled craft insights are added to the local Knowledge Base.
+                            Outbound calls go strictly to your configured AI provider (cloud image fallback is opt-in).
                         </p>
                         <div className="grid grid-cols-2 gap-1.5">
                             {[
                                 'You keep full copyright',
-                                'Raw content is never stored',
-                                'Only craft insights retained',
-                                'No personal data stored',
+                                'Stored locally in SQLite only',
+                                'Only craft insights in KB',
+                                'No CineMatrix cloud upload',
                             ].map((point) => (
                                 <div key={point} className="flex items-center gap-1.5 text-[9px] text-slate-500">
                                     <div className="w-1 h-1 rounded-full bg-indigo-500 shrink-0" />

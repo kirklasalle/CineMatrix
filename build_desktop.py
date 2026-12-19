@@ -19,7 +19,7 @@ FRONTEND_DIST = os.path.join(FRONTEND_DIR, "dist")
 BACKEND_DIR = os.path.join(ROOT_DIR, "backend")
 DIST_RELEASE_DIR = os.path.join(ROOT_DIR, "dist_release")
 EXCLUDED_BACKEND_DIRS = {"__pycache__", ".pytest_cache", "logs", "tests", "test_scripts"}
-EXCLUDED_BACKEND_SUFFIXES = {".db", ".sqlite", ".sqlite3", ".log", ".pyc"}
+EXCLUDED_BACKEND_SUFFIXES = {".db", ".sqlite", ".sqlite3", ".log", ".pyc", ".key"}
 
 
 def read_app_version() -> str:
@@ -108,6 +108,13 @@ def assemble_release_package():
         target_backend,
         ignore=backend_copy_ignore,
     )
+
+    # 2b. Copy Sample Scripts Library (docs/examples/) so all 27 catalog entries load offline
+    source_examples = os.path.join(ROOT_DIR, "docs", "examples")
+    target_examples = os.path.join(DIST_RELEASE_DIR, "docs", "examples")
+    if not os.path.isdir(source_examples):
+        raise RuntimeError(f"Required sample script library missing: {source_examples}")
+    shutil.copytree(source_examples, target_examples)
 
     # 3. Copy Launchers and Documentation
     shutil.copy2(os.path.join(ROOT_DIR, "desktop_launcher.py"), DIST_RELEASE_DIR)

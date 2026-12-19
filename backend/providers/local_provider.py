@@ -1,37 +1,41 @@
 from providers.base_provider import BaseProvider
-from typing import Optional, List, Dict, Any
+from typing import Any, Dict, List, Optional
 import httpx
-import json
 import logging
 
+
 class LocalProvider(BaseProvider):
-    def __init__(self, base_url: str = "http://localhost:11434", model_name: str = "llama3"):
-        self.base_url = base_url
-        self.model_name = model_name
+    def __init__(self, base_url: Optional[str] = "http://localhost:11434", model_name: Optional[str] = "llama3"):
+        self.base_url = (base_url or "http://localhost:11434").rstrip("/")
+        self.model_name = model_name or "llama3"
 
     async def generate_text(self, prompt: str, system_prompt: Optional[str] = None) -> str:
         url = f"{self.base_url}/api/generate"
         payload = {
             "model": self.model_name,
             "prompt": f"{system_prompt}\n\n{prompt}" if system_prompt else prompt,
-            "stream": False
+            "stream": False,
         }
-        
+
         async with httpx.AsyncClient() as client:
             try:
                 response = await client.post(url, json=payload, timeout=30)
                 if response.status_code == 200:
                     return response.json().get("response", "")
-                logging.error(f"Local Model Error: Status {response.status_code} - {response.text}")
+                logging.error("Local Model Error: Status %s - %s", response.status_code, response.text)
                 return f"Error: Local model failed with status {response.status_code}"
             except Exception as e:
-                logging.error(f"Local Model Connection Error: {e}")
+                logging.error("Local Model Connection Error: %s", e)
                 return f"Error: Local connection failed: {str(e)}"
 
     async def generate_image(self, prompt: str, aspect_ratio: str = "16:9") -> str:
-        # Note: Local image generation usually requires a separate endpoint like Automatic1111 or ComfyUI
-        # This is a placeholder for a local Stable Diffusion API
-        return "Local image generation placeholder (integrate with Stable Diffusion API here)"
+        # Local text providers (Ollama) do not natively generate images.
+        # Raise explicitly so StoryboardEngine uses its explicit fallback policy
+        # instead of persisting an unusable placeholder sentence as an image URL.
+        raise NotImplementedError(
+            "Local provider (Ollama) does not support native image generation. "
+            "Configure a cloud image provider or enable opt-in cloud fallback."
+        )
 
     async def verify_connection(self) -> Dict[str, Any]:
         url = f"{self.base_url}/api/tags"
@@ -53,7 +57,7 @@ class LocalProvider(BaseProvider):
                     data = response.json()
                     return [{"id": m["name"], "name": m["name"]} for m in data.get("models", [])]
             return []
-        except:
+        except Exception:
             return []
 
     def get_name(self) -> str:

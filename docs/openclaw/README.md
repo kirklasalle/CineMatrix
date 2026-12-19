@@ -1,21 +1,8 @@
-# Legacy material from OpenClaw
+# Legacy Reference Material (OpenClaw / Sora Notes)
 
-Copied from the OpenClaw / Nexus workspace backup (`D:\BAK\.openclaw`) during the OpenClaw migration. These are working notes from that system: review, merge what is useful into this project's own docs, and delete the rest.
-
-Email addresses and phone numbers were redacted on copy; credentials were never copied. Hashes and exact source paths: `D:\Projects\ProjectsManager\Archive\OpenClaw\migration_manifest.json`. Full audit: `D:\Projects\ProjectsManager\Reports\OpenClaw_Report.md`.
+Working reference notes retained for future Sora video-API exploration. These files are **documentation only**—no live Sora scripts or credentials are bundled in CineMatrix Studio.
 
 ## Files
 
-- `skills/sora-video/SKILL.md`
-- `sora_costs.md`
-
-## 📬 .nexus mail
-
-This project has a project mailbox at `.nexus`, and the OpenClaw migration notice (what changed, why, next steps) is waiting there. To check it:
-
-```powershell
-cd D:\Projects\.nexus
-.\bridge\tools\Check-OperatorMail.ps1 -Address kirk/project/cinematrix
-```
-
-See `D:\Projects\.nexus\bridge\ADDRESSING.md` ?10.
+- `skills/sora-video/SKILL.md` — design notes for a future OpenAI Sora video-job integration.
+- `sora_costs.md` — cost and resolution guidance (`sora-2` vs. `sora-2-pro`).

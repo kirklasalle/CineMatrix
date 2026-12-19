@@ -30,7 +30,7 @@
 | `POST` | `/projects` | Create a new project. |
 | `GET` | `/projects/{project_id}` | Project detail with persisted scenes and frames. |
 | `DELETE` | `/projects/{project_id}` | Delete a project and all child records. |
-| `POST` | `/projects/{project_id}/scripts` | Upload a screenplay (`.fdx`, `.fountain`, `.docx`, `.pdf`, `.txt`, `.cbz`, `.cbr`, `.epub`). Format is auto-detected; 20 MB cap. |
+| `POST` | `/projects/{project_id}/scripts` | Upload a screenplay (`.fdx`, `.fountain`, `.docx`, `.pdf`, `.txt`, `.cbz`, `.epub`). Format is auto-detected; 20 MB cap + ZIP decompression & XML entity guards. Increments `version` transactionally. |
 | `GET` | `/projects/{project_id}/scenes` | List persisted scenes for a project. |
 
 > **Correction:** earlier revisions of this document listed `POST /projects/upload`. That endpoint has never existed — use `POST /projects/{project_id}/scripts`.
@@ -41,7 +41,7 @@
 
 | Method | Endpoint | Description |
 |:---|:---|:---|
-| `GET` | `/examples` | Catalog of the 27 sample scripts. Optional `?category=` filter (`formats`, `engines`, `genres`, `durations`). |
+| `GET` | `/examples` | Catalog of the 27 sample scripts. Optional `?category=` filter (`formats`, `engines`, `genres`, `spectrum`). |
 | `GET` | `/examples/{category}/{filename}` | Content or preview of one sample script. |
 | `POST` | `/projects/{project_id}/load-example` | Load a sample script into an existing project. Body: `{"category": "...", "filename": "..."}`. |
 | `POST` | `/projects/create-with-example` | One-click create-and-populate a project from a sample script. |
@@ -140,13 +140,13 @@ See also section 5 for `animatic-reel.mp4` and section 8 for `graphic-novel-prin
 
 | Method | Endpoint | Description |
 |:---|:---|:---|
-| `GET` | `/providers/config` | Current provider configuration. API keys are masked in the response. |
-| `POST` | `/providers/save` | Persist provider configuration. Keys are encrypted at rest. |
-| `POST` | `/providers/test` | Test connectivity for a provider configuration. |
+| `GET` | `/providers/config` | Current provider configuration (`api_key` masked; includes `has_api_key` and opt-in `allow_cloud_image_fallback`). |
+| `POST` | `/providers/save` | Persist provider configuration. Keys are encrypted at rest (fail-closed `enc:v2:`); switching providers clears prior keys. |
+| `POST` | `/providers/test` | Test connectivity for a provider configuration (persisted keys are never attached to overridden `base_url` hosts). |
 | `POST` | `/providers/models` | List available models for a provider. |
 | `POST` | `/providers/balance` | Query account balance where the provider supports it. |
-| `GET` | `/providers/image-status` | Report configured image-generation provider status. |
-| `GET` | `/providers/local/models` | Query locally hosted model names (Ollama / Stable Diffusion). |
+| `GET` | `/providers/image-status` | Report configured image-generation provider status and active fallback policy (Local Placeholder vs. opt-in Pollinations.ai). |
+| `GET` | `/providers/local/models` | Query locally hosted Ollama model names (loopback `base_url` strictly enforced). |
 
 Supported providers: **OpenAI**, **Anthropic**, **Google GenAI**, **Groq**, **OpenRouter**, and **Local**.
 
@@ -178,4 +178,4 @@ Supported providers: **OpenAI**, **Anthropic**, **Google GenAI**, **Groq**, **Op
 | `404` | Project, frame, character, or example file not found. |
 | `500` | Unhandled server error. |
 
-> **Known limitation.** The global exception handler currently returns raw exception text in `detail`, which can disclose internal paths and provider errors. A sanitised error envelope with correlation IDs is scheduled for Phase 11 — see [ROADMAP.md](./ROADMAP.md).
+> **Error envelope.** The global unhandled exception handler returns a sanitized JSON payload (`{"detail": "Internal server error (ref: <error_id>)", "error_id": "<error_id>"}`) and writes full stack traces strictly to local logs.

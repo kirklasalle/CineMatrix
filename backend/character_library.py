@@ -10,11 +10,11 @@ Scale:
   - Practical working library: 5,000–50,000 unique archetypes
   - Performance: sub-millisecond lookups up to ~100,000 records
 
-Taxonomy: 4 dimensions, ~14,000 distinct type combinations
-  - Narrative Role     (14 types)
+Taxonomy: 4 dimensions, 18,432 distinct type combinations
+  - Narrative Role     (16 types)
   - Jungian Archetype (12 types)
   - Production Tier    (6 types)
-  - Genre Type        (14 types)
+  - Genre Type        (16 types)
 
 Growth Model:
   First use   → Foundational archetypes seeded
@@ -107,7 +107,7 @@ VOICE_PROFILES = {
 }
 
 # ── Foundational Archetype Seed Library ──────────────────────────────────────
-# The 26 universal character archetypes that seed the library on first use.
+# The 12 universal character archetypes that seed the library on first use.
 # Every project enriches and expands beyond these foundations.
 SEED_ARCHETYPES: List[Dict[str, Any]] = [
     {
@@ -286,7 +286,7 @@ class CharacterLibrary:
     The growing institutional memory of all character archetypes
     encountered and profiled across the lifetime of the application.
 
-    Starts with 26 seed archetypes on first use.
+    Starts with 12 seed archetypes on first use.
     Grows with every project analyzed.
     Provides intelligent pre-population for new character profiles.
     """

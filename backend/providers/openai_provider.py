@@ -1,14 +1,13 @@
 from providers.base_provider import BaseProvider, ImageGenerationError  # type: ignore
-from typing import Optional, List, Dict, Any
+from typing import Any, Dict, List, Optional
 import openai  # type: ignore
-import os
 
 
 class OpenAIProvider(BaseProvider):
     def __init__(self, api_key: str, base_url: Optional[str] = None, model_name: Optional[str] = None):
         self.client = openai.AsyncOpenAI(
             api_key=api_key,
-            base_url=base_url if base_url else "https://api.openai.com/v1"
+            base_url=base_url if base_url else "https://api.openai.com/v1",
         )
         self.model_name = model_name or "gpt-4o"
 
@@ -17,60 +16,93 @@ class OpenAIProvider(BaseProvider):
         if system_prompt:
             messages.append({"role": "system", "content": system_prompt})
         messages.append({"role": "user", "content": prompt})
-        
+
         response = await self.client.chat.completions.create(
             model=self.model_name,
-            messages=messages
+            messages=messages,
         )
-        return response.choices[0].message.content
+        return response.choices[0].message.content or ""
 
     async def generate_image(self, prompt: str, aspect_ratio: str = "16:9") -> dict:  # type: ignore
-        """Returns a dict with image_url, model_used, and attempts log."""
-        size_map = {
+        """
+        Generate a storyboard image using OpenAI image models in preference order.
+        Handles parameter and payload differences between gpt-image-1 (b64_json,
+        1536x1024, quality='medium') and legacy DALL-E models (url, 1792x1024).
+        """
+        gpt_image_size_map = {
+            "16:9": "1536x1024",
+            "9:16": "1024x1536",
+            "1:1": "1024x1024",
+        }
+        dalle3_size_map = {
             "16:9": "1792x1024",
             "9:16": "1024x1792",
-            "1:1": "1024x1024"
+            "1:1": "1024x1024",
         }
-        size = size_map.get(aspect_ratio, "1024x1024")
-        
+
         models_to_try = ["gpt-image-1", "dall-e-3", "dall-e-2"]
         attempts: List[Dict[str, Any]] = []
-        
+
         for model in models_to_try:
             try:
-                current_size = "1024x1024" if model == "dall-e-2" else size
-                response = await self.client.images.generate(
-                    model=model,
-                    prompt=prompt,
-                    size=current_size,
-                    quality="standard",
-                    n=1,
-                )
+                if model == "gpt-image-1":
+                    response = await self.client.images.generate(
+                        model=model,
+                        prompt=prompt,
+                        size=gpt_image_size_map.get(aspect_ratio, "1536x1024"),
+                        quality="medium",
+                        n=1,
+                    )
+                elif model == "dall-e-3":
+                    response = await self.client.images.generate(
+                        model=model,
+                        prompt=prompt,
+                        size=dalle3_size_map.get(aspect_ratio, "1792x1024"),
+                        quality="standard",
+                        n=1,
+                    )
+                else:
+                    response = await self.client.images.generate(
+                        model=model,
+                        prompt=prompt,
+                        size="1024x1024",
+                        n=1,
+                    )
+
+                item = response.data[0]  # type: ignore
+                image_url = getattr(item, "url", None)
+                if not image_url and getattr(item, "b64_json", None):
+                    image_url = f"data:image/png;base64,{item.b64_json}"
+
+                if not image_url:
+                    attempts.append({"model": model, "status": "failed", "reason": "Empty image response"})
+                    continue
+
                 attempts.append({"model": model, "status": "success"})
                 return {
-                    "image_url": response.data[0].url,  # type: ignore
+                    "image_url": image_url,
                     "model_used": model,
                     "provider": "OpenAI",
-                    "attempts": attempts
+                    "attempts": attempts,
                 }
             except Exception as e:
                 error_str = str(e)
-                if "does not have access" in error_str:
+                lower_err = error_str.lower()
+                if "does not have access" in lower_err:
                     reason = f"Project does not have access to {model}"
                 elif "403" in error_str:
                     reason = f"Access denied for {model}"
-                elif "model_not_found" in error_str:
+                elif "model_not_found" in lower_err or "404" in error_str:
                     reason = f"{model} not available"
                 else:
-                    reason = error_str[:120]  # type: ignore
-                
+                    reason = error_str[:120]
+
                 attempts.append({"model": model, "status": "failed", "reason": reason})
-                
-                if "403" in error_str or "model_not_found" in error_str or "does not have access" in error_str:
+
+                if any(tok in lower_err for tok in ("400", "403", "404", "model_not_found", "does not have access", "invalid_value")):
                     continue
-                else:
-                    raise
-        
+                raise ImageGenerationError(f"OpenAI image error on {model}: {reason}", attempts) from e
+
         raise ImageGenerationError("No OpenAI image models available", attempts)
 
     async def verify_connection(self) -> Dict[str, Any]:
@@ -86,8 +118,8 @@ class OpenAIProvider(BaseProvider):
             all_models = [{"id": m.id, "name": m.id} for m in models.data]
             all_models.sort(key=lambda x: ("gpt" not in x["id"], x["id"]))
             return all_models
-        except:
-            return [{"id": "gpt-4o", "name": "gpt-4o"}, {"id": "gpt-4-turbo", "name": "gpt-4-turbo"}]
+        except Exception:
+            return [{"id": "gpt-4o", "name": "gpt-4o"}, {"id": "gpt-4.1", "name": "gpt-4.1"}]
 
     def get_name(self) -> str:
         return "OpenAI"

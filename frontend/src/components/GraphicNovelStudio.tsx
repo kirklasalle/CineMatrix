@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { BookOpen, Sparkles, Download, Layers, Layout, ChevronLeft, ChevronRight, Loader2, MessageSquare, Image, Award } from 'lucide-react';
-import { API_BASE } from '../utils/api';
+import { API_BASE, resolveAssetUrl } from '../utils/api';
 
 interface Panel {
     panel_index: number;
@@ -225,8 +225,20 @@ export const GraphicNovelStudio: React.FC<GraphicNovelStudioProps> = ({ projectI
                                         <h4 className="font-black text-xs text-slate-900 truncate">{panel.heading}</h4>
                                     </div>
 
+                                    {/* Panel Artwork */}
+                                    {panel.image_path && (
+                                        <div className="my-3 aspect-video rounded-xl overflow-hidden border border-slate-300 bg-slate-900">
+                                            <img
+                                                src={resolveAssetUrl(panel.image_path)}
+                                                alt={panel.heading}
+                                                className="w-full h-full object-cover"
+                                                loading="lazy"
+                                            />
+                                        </div>
+                                    )}
+
                                     {/* Panel Moment Excerpt */}
-                                    <p className="text-xs text-slate-700 my-4 line-clamp-3 leading-relaxed font-serif">
+                                    <p className="text-xs text-slate-700 my-2 line-clamp-3 leading-relaxed font-serif">
                                         {panel.description}
                                     </p>
 

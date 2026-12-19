@@ -10,7 +10,7 @@
 ## 1. Getting Started
 
 ### 1.1 One-Click Launch
-Double-click `start_storyboard.bat` (or execute `./start_storyboard.ps1` in PowerShell).  
+Double-click `start_cinematrix.bat` (in the release bundle) or run `python desktop_launcher.py` (from a source checkout).  
 This automatically starts:
 - **FastAPI Backend Server:** `http://127.0.0.1:8000`
 - **React Frontend Studio:** `http://localhost:5173`
@@ -37,27 +37,27 @@ The heading numbers below are the `1`–`9` keyboard shortcuts: `1` Projects Hub
 - Format is detected by both file extension and magic bytes, so mislabelled files still parse.
 
 ### 3. Storyboard Gallery
-- Switch between **16 Visual Styles** (Oscar Prestige, Cyberpunk, Nordic Noir, Vintage Noir, Anime, etc.).
-- Inspect individual scenes, camera shot types, and dramatic intensity scores.
-- Trigger single-frame image generations or bulk generation.
-- Click **"Animate Frame"** on any card to render a 24 FPS animatic using one of 6 camera motion presets: `Dolly In`, `Dolly Out`, `Pan Left`, `Pan Right`, `Handheld`, `Slow-Mo Drift`.
-- Access the **Master Export Suite** dropdown for PDF decks, shot-list CSV, ZIP archives, the master MP4 reel, Fountain script, CBZ packages, and procedural audio stems.
+- Review and filter scenes across **All Acts** (`Act I · Setup`, `Act IIA · Promise`, `Act IIB · Crisis`, `Act III · Climax`).
+- Inspect individual scenes, camera shot types, lens/lighting specs, and dramatic intensity scores.
+- Trigger single-frame image generations or bulk generation (`Render All Frames`).
+- Click **"Animate Frame"** or **"Animate All Frames"** to render browser-universal **H.264 24 FPS** animatics with synchronized procedural cinematic score audio.
+- Access the **Master Export Suite** dropdown for Executive PDF Storyboard, Shot-List CSV, Rendered Frames ZIP, Fountain Screenplay, Scored Master Animatic Reel MP4, and the unified **Greenlight Pitch Package (.ZIP)**.
 
 ### 4. Characters & Casting Studio
 - Browse cast members mapped to a Jungian archetype taxonomy.
 - Audition character voices live using 6 TTS vocal models (`alloy`, `echo`, `fable`, `onyx`, `nova`, `shimmer`).
-- Re-assign voice profiles and customize visual consistency prompt look-books.
-- Generate 4-angle turnaround model sheets (Front, 3/4, Profile, Back) and 6-expression matrices (Neutral, Anger, Joy, Calculation, Sorrow, Resolve), then export an executive **Casting Look-Book PDF Deck**.
+- Re-assign voice profiles and review injected image consistency prompts.
+- Export an executive visual **Casting Look-Book PDF Deck** with embedded character reference visuals directly from the Cast header.
 
-### 5. Virtual Table Read Studio
-- Select any screenplay scene to open the **Synchronized Teleprompter**.
-- Hit **"Start Table Read"** to watch the prompter autoscroll in real-time with speaking character highlights.
-- Click the speaker icon next to any line to audition that dialogue cue instantly.
+### 5. Virtual Table Read & Soundstage Studio
+- Select any screenplay scene to open the **Audible Synchronized Teleprompter**.
+- Hit **"Start Audible Table Read"** to hear multi-voice character playback (OpenAI TTS-1 when configured, with automatic offline Web Speech voice fallback) alongside real-time cue highlighting.
+- Synthesize and download **44.1 kHz Stereo WAV** cinematic score tracks and foley SFX stems directly from the built-in **Soundstage** panel.
 
 ### 6. AI Story Doctor & Beat Sheet Analyzer
-- View screenplay scenes automatically classified against Blake Snyder's **15 Screenplay Milestones** (*Opening Image*, *Catalyst*, *Midpoint*, *All Hope is Lost*, *Finale*, etc.).
-- Analyze the **Narrative Tension Arc Graph** across Acts I, IIA, IIB, and III.
-- Consult the interactive **Story Doctor chat** for dialogue punch-ups, subtext sharpening, and third-act twists.
+- View screenplay scenes matched against Blake Snyder's **15 Screenplay Milestones** across **Act I, Act IIA, Act IIB, and Act III**, with filter tabs and cross-studio scene jumps (`Storyboard` / `Table Read`).
+- Review the **Executive Coverage Report** (Act distribution, measured strengths, and pacing diagnostics) and **Narrative Tension Arc Graph**.
+- Consult the scene-grounded **Story Doctor chat** for beat-specific dialogue punch-ups, subtext sharpening, and third-act twists.
 
 ### 7. Graphic Novel Creation Studio
 - Choose from 7 dynamic panel layout templates:

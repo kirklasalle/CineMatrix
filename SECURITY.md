@@ -10,14 +10,17 @@
 
 ## Deployment Security Model
 
-CineMatrix is a **local-first desktop studio**. It ships with no authentication layer and is designed to be reached only over the loopback interface.
+CineMatrix is a **local-first desktop studio**. It ships with no multi-user authentication layer and is designed to be reached only over the loopback interface (`127.0.0.1`).
 
-- **Never bind CineMatrix to a non-loopback interface or expose it to the internet.** `POST /system/shutdown` will terminate the process for any caller that can reach it, and all project data is readable without credentials.
-- CORS is restricted to `localhost` / `127.0.0.1` origins.
-- Set `STORYBOARD_SECRET_KEY` explicitly. Without it, provider API keys are encrypted using a fixed development secret, and an encryption failure currently falls back to plaintext storage. Fail-closed encryption is scheduled for v3.4.0.
-- Uploads are capped at 20 MB but are not yet extension-filtered, and archive formats are not yet decompression-bounded. Only ingest scripts you trust.
+- **Loopback-only binding.** All supported entry points (`desktop_launcher.py`, `start_cinematrix.bat`, `start_production.bat`, `run_app.bat`, and `python backend/main.py`) bind exclusively to `127.0.0.1:8000`. Never expose the unauthenticated API to a LAN or public interface; `POST /system/shutdown` terminates the server for any caller that can reach it.
+- **Explicit loopback CORS.** CORS is restricted strictly to the explicit local frontend origins (`http://localhost:5173`, `http://127.0.0.1:5173`, `5174`, `3000`) — wildcard loopback ports are disallowed.
+- **Fail-closed credential encryption & isolation.** Provider API keys are encrypted at rest using Fernet (`AES-128-CBC + HMAC-SHA256`) with 600,000-iteration PBKDF2-HMAC-SHA256 (`enc:v2:`). When `STORYBOARD_SECRET_KEY` is unset, CineMatrix automatically generates a per-install 48-byte random secret stored in a local keyfile (`.cinematrix.key`). Encryption failures fail closed (never falling back to plaintext). Persisted keys are never attached when a request overrides `base_url` to a different host, are cleared on provider switch, and are never stored in root React state or copied to the clipboard.
+- **Privacy-first local image fallback.** Cloud image fallback (`Pollinations.ai`) is **off by default** and requires explicit opt-in (`allow_cloud_image_fallback`) in Provider Configuration. When disabled, image failures render an offline local placeholder PNG/SVG so no scene text leaves the machine.
+- **Upload, XML, SSRF & path-containment hardening.** Script uploads are capped at 20 MB; ZIP-based archives (`.cbz`, `.epub`, `.docx`) enforce entry-count (500) and uncompressed-size (50 MB total / 10 MB per member) budgets; XML parsers reject `<!DOCTYPE` and `<!ENTITY` declarations; `/providers/local/models` requires loopback URLs; media exporters confine local file reads strictly to `STATIC_DIR` and block private/loopback/metadata SSRF URLs; animatic motion presets are allow-listed and output paths are confined to `VIDEO_DIR`.
+- **Sanitized error responses.** Unhandled server exceptions return a generic error envelope with a correlation `error_id`; full stack traces are written to local logs only.
+- **Permissive licensing.** All runtime backend dependencies are permissively licensed (MIT, Apache-2.0, BSD); AGPL-3.0 `PyMuPDF` was removed in favor of `pypdf` and `pdfplumber`.
 
-Current known limitations are tracked in [docs/STATUS.md](docs/STATUS.md) and remediation is scheduled in [docs/ROADMAP.md](docs/ROADMAP.md).
+Current security audit evidence and remaining items are tracked in [docs/AUDIT_2026-11-25.md](docs/AUDIT_2026-11-25.md) and [docs/STATUS.md](docs/STATUS.md).
 
 ## Reporting a Vulnerability
 

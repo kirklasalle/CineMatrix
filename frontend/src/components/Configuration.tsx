@@ -39,6 +39,7 @@ export const Configuration: React.FC<ConfigurationProps> = ({ onSave }) => {
     const [models, setModels] = useState<any[]>([]);
     const [selectedModel, setSelectedModel] = useState('');
     const [storyboardStyle, setStoryboardStyle] = useState('oscar_prestige');
+    const [allowCloudFallback, setAllowCloudFallback] = useState(false);
     const [testStatus, setTestStatus] = useState<'idle' | 'testing' | 'success' | 'error'>('idle');
     const [testMessage, setTestMessage] = useState('');
     const [lastDuration, setLastDuration] = useState('');
@@ -143,6 +144,7 @@ export const Configuration: React.FC<ConfigurationProps> = ({ onSave }) => {
                     setApiKey('');
                     setHasSavedApiKey(Boolean(data.has_api_key));
                     setStoryboardStyle(data.storyboard_style || 'oscar_prestige');
+                    setAllowCloudFallback(Boolean(data.allow_cloud_image_fallback));
 
                     const defaults: Record<string, string> = {
                         openai: 'https://api.openai.com/v1',
@@ -181,6 +183,7 @@ export const Configuration: React.FC<ConfigurationProps> = ({ onSave }) => {
                 base_url: baseUrl,
                 model_name: resolvedModel || selectedModel,
                 storyboard_style: storyboardStyle,
+                allow_cloud_image_fallback: allowCloudFallback,
             };
 
             const startTime = Date.now();
@@ -198,8 +201,9 @@ export const Configuration: React.FC<ConfigurationProps> = ({ onSave }) => {
                 setTestStatus('success');
                 setLastDuration(data.duration || '');
                 addLog(`Connection successful (${data.duration})`);
-                setHasSavedApiKey(Boolean(apiKey.trim()) || hasSavedApiKey);
-                onSave(config);
+                const keyPresent = Boolean(apiKey.trim()) || hasSavedApiKey;
+                setHasSavedApiKey(keyPresent);
+                onSave({ ...config, api_key: '', has_api_key: keyPresent });
             } else {
                 setTestStatus('error');
                 setTestMessage(data.message);
@@ -231,6 +235,7 @@ export const Configuration: React.FC<ConfigurationProps> = ({ onSave }) => {
                 base_url: baseUrl,
                 model_name: resolvedModel || selectedModel,
                 storyboard_style: storyboardStyle,
+                allow_cloud_image_fallback: allowCloudFallback,
             };
 
             const startTime = Date.now();
@@ -245,8 +250,9 @@ export const Configuration: React.FC<ConfigurationProps> = ({ onSave }) => {
 
             if (resp.ok) {
                 addLog(`Configuration saved for ${p}`);
-                setHasSavedApiKey(Boolean(apiKey.trim()) || hasSavedApiKey);
-                onSave(config);
+                const keyPresent = Boolean(apiKey.trim()) || hasSavedApiKey;
+                setHasSavedApiKey(keyPresent);
+                onSave({ ...config, api_key: '', has_api_key: keyPresent });
                 // Refresh once more after save to capture any provider-side changes.
                 await fetchModels(p, apiKey, baseUrl, config.model_name);
             } else {
@@ -511,6 +517,28 @@ export const Configuration: React.FC<ConfigurationProps> = ({ onSave }) => {
                                     </button>
                                 ))}
                             </div>
+                        </div>
+
+                        {/* ─── Image Fallback Privacy Policy (Opt-in Cloud) ────────── */}
+                        <div className="space-y-3 border-t border-white/5 pt-6">
+                            <label className="flex items-start gap-3 p-4 rounded-2xl bg-slate-950/60 border border-white/5 cursor-pointer hover:border-indigo-500/30 transition-all">
+                                <input
+                                    type="checkbox"
+                                    checked={allowCloudFallback}
+                                    onChange={(e) => setAllowCloudFallback(e.target.checked)}
+                                    className="mt-1 h-4 w-4 rounded border-slate-600 bg-slate-900 text-indigo-600 focus:ring-indigo-500"
+                                />
+                                <div className="space-y-1">
+                                    <div className="text-xs font-bold text-white">
+                                        Allow Pollinations.ai Cloud Image Fallback (Opt-in)
+                                    </div>
+                                    <p className="text-[11px] text-slate-400 leading-relaxed">
+                                        Off by default for privacy: when your configured provider cannot generate an image,
+                                        CineMatrix renders an offline local placeholder PNG so no scene text leaves your machine.
+                                        Enable this only if you consent to sending scene prompt text to Pollinations.ai in image URLs.
+                                    </p>
+                                </div>
+                            </label>
                         </div>
 
                         <div className="pt-4 flex items-center gap-4">

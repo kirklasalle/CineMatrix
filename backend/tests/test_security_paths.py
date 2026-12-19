@@ -80,9 +80,15 @@ def test_required_runtime_imports_are_declared():
         ]
     requirements = "\n".join(declared)
 
-    for package in ("opencv-python", "numpy", "google-genai", "pymupdf", "pypdf"):
+    for package in ("opencv-python", "numpy", "google-genai", "pdfplumber", "pypdf"):
         assert package in requirements, f"{package} missing from requirements.txt"
 
+    assert not any(line.startswith("pymupdf") for line in declared), (
+        "AGPL-3.0 PyMuPDF must not be declared; use permissively licensed pypdf / pdfplumber"
+    )
+    assert not any(line.startswith("chromadb") for line in declared), (
+        "Unused chromadb dependency must not be declared"
+    )
     assert not any(line.startswith("google-generativeai") for line in declared), (
         "legacy google-generativeai SDK must not be declared; "
         "providers/google_provider.py uses the google-genai SDK"
@@ -124,3 +130,96 @@ def test_desktop_build_version_matches_app_version():
         [".gitkeep", "generated.mp4"],
     )
     assert media_ignored == {"generated.mp4"}
+
+
+def test_unhandled_exception_cors_rejects_evil_origin():
+    import asyncio
+    from starlette.requests import Request
+    import main  # type: ignore
+
+    async def _invoke(origin: str):
+        scope = {
+            "type": "http",
+            "method": "GET",
+            "path": "/boom",
+            "headers": [(b"origin", origin.encode("utf-8"))],
+        }
+        return await main.unhandled_exception_handler(Request(scope), RuntimeError("boom"))
+
+    evil_resp = asyncio.run(_invoke("https://evil.example.com"))
+    assert evil_resp.status_code == 500
+    assert evil_resp.headers["access-control-allow-origin"] == "http://127.0.0.1:5173"
+
+    local_resp = asyncio.run(_invoke("http://localhost:5173"))
+    assert local_resp.headers["access-control-allow-origin"] == "http://localhost:5173"
+
+
+def test_generate_stream_persists_scenes_and_characters(monkeypatch, sample_screenplay_text):
+    import json
+    import main  # type: ignore
+
+    class _StubProvider:
+        def get_name(self):
+            return "stub"
+
+        async def generate_text(self, prompt: str) -> str:
+            if "Identify the primary film genre" in prompt:
+                return "Thriller"
+            if "casting director" in prompt.lower():
+                return json.dumps([
+                    {
+                        "name": "DETECTIVE COLE",
+                        "description": "Weathered detective in his 40s.",
+                        "age_range": "40s",
+                        "role": "protagonist",
+                        "wardrobe": "Dark wool trench coat",
+                        "visual_prompt": "male detective 40s weathered face dark wool coat moody noir light",
+                        "voice_description": "Gravelly baritone",
+                        "voice_id": "onyx",
+                        "is_lead": True,
+                    }
+                ])
+            return json.dumps({
+                "description": "Tense interrogation under harsh overhead tungsten.",
+                "intensity_score": 7.5,
+                "intensity_type": "Peak",
+                "moment_summary": "Cole confronts the suspect.",
+                "shot_type": "Medium Close-Up",
+                "camera_movement": "Slow Dolly In",
+                "lens": "50mm",
+                "lighting": "Low-key overhead practical",
+                "motion_preset": "dolly_in",
+            })
+
+        async def generate_image(self, prompt: str):
+            return None
+
+    monkeypatch.setattr(main, "get_provider", lambda cfg: _StubProvider())
+
+    proj_resp = client.post("/projects", json={"name": "Stream Persist Test", "description": "P1 gate"})
+    assert proj_resp.status_code == 200
+    project_id = proj_resp.json()["id"]
+
+    try:
+        up_resp = client.post(
+            f"/projects/{project_id}/scripts",
+            files={"file": ("interrogation.fountain", sample_screenplay_text.encode("utf-8"), "text/plain")},
+        )
+        assert up_resp.status_code == 200
+
+        stream_resp = client.post(
+            f"/projects/{project_id}/generate-stream",
+            json={"type": "local", "model_name": "qwen2.5", "storyboard_style": "oscar_prestige"},
+        )
+        assert stream_resp.status_code == 200
+        assert '"type": "complete"' in stream_resp.text
+
+        scenes_resp = client.get(f"/projects/{project_id}/scenes")
+        assert scenes_resp.status_code == 200
+        assert len(scenes_resp.json()) >= 2
+
+        chars_resp = client.get(f"/projects/{project_id}/characters")
+        assert chars_resp.status_code == 200
+        assert any(c["name"] == "DETECTIVE COLE" for c in chars_resp.json())
+    finally:
+        client.delete(f"/projects/{project_id}")

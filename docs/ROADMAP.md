@@ -3,9 +3,9 @@
 **Author:** Kirk LaSalle  
 **Governance:** PRISM Sacred Covenant & Permanent Active Directives (The 10 Laws)  
 **Quality Benchmark:** Level 3 / Level 4 — Oscar & Studio Prestige Standard  
-**Current version:** 3.3.0 · **Last reviewed:** 2026-10-14
+**Current version:** 3.3.0 (Hardened Beta) · **Last reviewed:** 2026-11-25
 
-> Current project state is tracked in [STATUS.md](./STATUS.md). Shipped history is in [CHANGELOG.md](./CHANGELOG.md). The evidence behind Phases 11–14 is in [AUDIT_2026-10-14.md](./AUDIT_2026-10-14.md).
+> Current project state is tracked in [STATUS.md](./STATUS.md). Shipped history is in [CHANGELOG.md](./CHANGELOG.md). Latest remediation evidence is in [AUDIT_2026-11-25.md](./AUDIT_2026-11-25.md) (superseding earlier [AUDIT_2026-10-16.md](./AUDIT_2026-10-16.md) and [AUDIT_2026-10-14.md](./AUDIT_2026-10-14.md)).
 
 ---
 
@@ -103,19 +103,19 @@ Derived from the [October 2026 audit](./AUDIT_2026-10-14.md). These phases take 
 - Single-sourced the API version across OpenAPI, `/health`, `/`, and `package.json`.
 - Added 13 regression tests (suite: 104 → 117).
 
-### 🔐 Phase 11: Security Hardening — *target v3.4.0*
-- **Fail-closed encryption**: refuse startup without `STORYBOARD_SECRET_KEY` outside development, replace the fixed salt with a per-install random salt, and migrate already-persisted provider keys. Today, encryption failure silently falls back to plaintext storage.
-- **Upload hardening**: extension and MIME allow-lists, pre-parse request size limits, archive entry-count and decompression-ratio caps, and zip-slip path validation for `.cbz` / `.cbr` / `.epub` ingestion.
-- **Sanitised error envelope**: client-safe messages with a correlation ID; full exception detail to logs only, replacing the current `{"detail": str(exc)}` global handler.
-- **Shutdown authorisation**: require a local token or explicit opt-in flag for `POST /system/shutdown`.
-- **Negative-path test suite**: malformed archives, oversized uploads, provider failures, and rejected traversal payloads.
+### ✅ Phase 11: Security Hardening — **COMPLETE (2026-11-25)**
+- **Fail-closed encryption (`SEC-07`)**: 600,000-iteration PBKDF2-HMAC-SHA256 (`enc:v2:`) with per-install random keyfile (`.cinematrix.key`) when `STORYBOARD_SECRET_KEY` is unset, fail-closed `encrypt_api_key()`, and transparent migration decryption for legacy `enc:` tokens.
+- **Credential & trust-boundary isolation (`SEC-01`–`SEC-06`, `SEC-09`, `SEC-12`, `SEC-13`)**: Blocked `base_url` persisted-key exfiltration, cross-provider key reuse/leakage, animatic path-traversal writes, SSRF, clipboard key leaks, unconditional Pollinations.ai cloud fallbacks, CSV/header injection, and tautological governance hash checks; enforced loopback-only binds and explicit frontend CORS origins.
+- **Upload & XML hardening (`SEC-08`)**: Enforced ZIP entry/size decompression budgets, rejected XML `DOCTYPE`/`ENTITY`, and clamped audio/video duration inputs.
+- **Permissive license compliance (`SEC-11`)**: Removed AGPL-3.0 `PyMuPDF` in favor of `pypdf`/`pdfplumber`; ran `npm audit fix`; re-enabled Dependabot.
+- **Sanitised error envelope**: Global handler returns correlation `error_id` with stack traces written to local logs only.
+- **Negative-path regression suite**: Added `backend/tests/test_audit_remediation.py` locking in all security & correctness fixes.
 
-### ⚙️ Phase 12: Reliability & Performance — *target v3.5.0*
-- **Move blocking work off the event loop**: PDF, OpenCV video, and WAV synthesis currently run synchronously inside `async def` handlers, stalling all concurrent requests.
-- **Resumable batch generation**: job IDs, progress polling, and partial-state recovery for bulk image and animatic renders that today run unbounded inside a single HTTP request.
-- **Query efficiency**: eliminate the N+1 pattern on `GET /projects`.
-- **Transaction integrity**: consistent `rollback()` on every failure path.
-- **Integration coverage**: endpoint-level tests for `main.py`, `storyboard_engine.py`, and the provider abstraction — currently the largest untested surfaces.
+### ⚙️ Phase 12: Reliability & Performance — *in progress (core items landed 2026-11-25)*
+- ✅ **Moved blocking work off the event loop**: PDF/DOCX/CBZ/EPUB parsing, ReportLab exports, OpenCV animatics, and NumPy-vectorized WAV synthesis now run off-loop via `asyncio.to_thread()`; `GoogleProvider` uses async SDK / thread offloading; SQLite WAL + `foreign_keys=ON` enabled.
+- ✅ **Core workflow repairs**: Preserved dialogue cues through parsers, fixed `gpt-image-1` OpenAI calls, embedded artwork in `.cbz` and Graphic Novel Print PDF, fixed transactional script versioning and batch master-reel compilation without temp file leaks, and removed dead `chromadb` / orphaned modules.
+- ⬜ **Resumable batch generation**: Persistent job IDs, progress polling, and cancellation for large multi-scene renders.
+- ⬜ **Query efficiency**: Eliminate N+1 count queries on `GET /projects`.
 
 ### 🎨 Phase 13: Frontend Quality — *target v3.6.0*
 - **Introduce a test harness**: Vitest + Testing Library. The frontend has no automated tests at all today.

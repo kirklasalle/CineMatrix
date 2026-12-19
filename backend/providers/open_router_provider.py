@@ -28,7 +28,7 @@ class OpenRouterProvider(BaseProvider):
                 model=self.model_name,
                 messages=messages
             )
-            return response.choices[0].message.content
+            return response.choices[0].message.content or ""
         except Exception as e:
             error_msg = str(e)
             if "402" in error_msg:

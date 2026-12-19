@@ -1,5 +1,7 @@
 # CineMatrix Studio — Backend runtime dependencies
-# Pinned to the verified-working set (Python 3.14, validated 2026-10-14).
+# Pinned to the verified-working set (Python 3.12–3.14, validated 2026-11-25).
+# All dependencies are permissively licensed (MIT / Apache-2.0 / BSD);
+# AGPL-3.0 PyMuPDF and unused chromadb were removed in v3.4.0 hardening.
 # Install:  pip install -r backend/requirements.txt
 # Dev/test: pip install -r backend/requirements-dev.txt
 
@@ -13,29 +15,26 @@ httpx==0.28.1
 requests==2.34.2
 python-dotenv==1.2.2
 
-# -- Persistence & knowledge base --------------------------------------------
+# -- Persistence -------------------------------------------------------------
 SQLAlchemy==2.0.51
-chromadb==1.5.9
 
 # -- AI providers ------------------------------------------------------------
-# NOTE: providers/google_provider.py uses the NEW Google GenAI SDK
-# (`from google import genai`), which ships as `google-genai`, NOT the legacy
-# `google-generativeai` package that was previously listed here.
+# NOTE: providers/google_provider.py uses the Google GenAI SDK (`google-genai`).
 openai==2.44.0
 anthropic==0.116.0
 google-genai==2.30.1
 groq==1.5.0
 
 # -- Media, video & animatics engine -----------------------------------------
-# opencv + numpy are REQUIRED: backend/video_engine.py imports them at module
-# load time, so the API will not start without them.
+# opencv + numpy are REQUIRED: backend/video_engine.py and audio_scoring_engine.py
+# import them at module load time.
 opencv-python-headless==5.0.0.93
+imageio-ffmpeg>=0.5.1
 numpy==2.5.0
 pillow==12.3.0
 reportlab==5.0.0
 
-# -- Document & screenplay parsing -------------------------------------------
-PyMuPDF==1.28.2
+# -- Document & screenplay parsing (permissively licensed) -------------------
 pdfplumber==0.11.10
 pypdf==6.20.1
 python-docx==1.2.0

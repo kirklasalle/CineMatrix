@@ -79,7 +79,7 @@ def test_load_example_into_existing_project():
     assert len(proj_data["frames"]) >= 1
     first_frame = proj_data["frames"][0]
     assert first_frame["image_path"] is not None
-    assert "https://" in first_frame["image_path"]
+    assert first_frame["image_path"].startswith("data:image/png;base64,")
 
 
 def test_batch_generate_images_endpoint():

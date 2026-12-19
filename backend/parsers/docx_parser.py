@@ -1,9 +1,15 @@
 """
 DOCX (Microsoft Word) text extractor.
-Extracts text from .docx binary content using python-docx,
-then hands the plain text to the main ScriptParser cascade.
+Validates ZIP decompression budgets before reading with python-docx,
+then hands plain text to the main ScriptParser cascade.
 """
-from typing import Optional
+import io
+import zipfile
+
+try:
+    from security_utils import validate_zip_archive  # type: ignore
+except ImportError:
+    from backend.security_utils import validate_zip_archive  # type: ignore
 
 
 def extract_docx_text(file_bytes: bytes) -> str:
@@ -11,7 +17,7 @@ def extract_docx_text(file_bytes: bytes) -> str:
     Extract all paragraph text from a .docx file.
     Returns a plain-text string suitable for ScriptParser.parse().
     Raises ImportError if python-docx is not installed.
-    Raises ValueError on corrupt/invalid files.
+    Raises ValueError on corrupt/invalid or oversized-decompression files.
     """
     try:
         import docx  # python-docx
@@ -21,8 +27,9 @@ def extract_docx_text(file_bytes: bytes) -> str:
             "Install it with: pip install python-docx"
         )
 
-    import io
     try:
+        with zipfile.ZipFile(io.BytesIO(file_bytes), "r") as zf:
+            validate_zip_archive(zf)
         doc = docx.Document(io.BytesIO(file_bytes))
     except Exception as e:
         raise ValueError(f"Cannot open .docx file: {e}")
@@ -33,7 +40,6 @@ def extract_docx_text(file_bytes: bytes) -> str:
         if text:
             lines.append(text)
 
-    # Also extract text from tables (common in A/V scripts)
     for table in doc.tables:
         for row in table.rows:
             row_parts = [cell.text.strip() for cell in row.cells if cell.text.strip()]

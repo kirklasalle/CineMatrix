@@ -18,7 +18,8 @@ for db_path in db_paths:
             cursor.execute("SELECT api_key FROM provider_configs WHERE type='openrouter'")
             row = cursor.fetchone()
             if row and row[0]:
-                api_key = row[0]
+                from crypto_utils import decrypt_api_key
+                api_key = decrypt_api_key(row[0])
                 print(f"Found API key in {db_path}")
                 conn.close()
                 break

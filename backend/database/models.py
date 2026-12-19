@@ -1,11 +1,23 @@
 """
-Storyboard AI — Database Models (Canonical).
+CineMatrix Studio — Database Models (Canonical).
 All SQLAlchemy ORM models. Single source of truth.
 """
-from sqlalchemy import create_engine, Column, String, Integer, Float, Text, ForeignKey, DateTime, Boolean
-from sqlalchemy.orm import DeclarativeBase, sessionmaker, relationship
-from time_utils import utc_now  # type: ignore
 import os
+from sqlalchemy import (
+    Boolean,
+    Column,
+    DateTime,
+    Float,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    create_engine,
+    event,
+    text,
+)
+from sqlalchemy.orm import DeclarativeBase, relationship, sessionmaker
+from time_utils import utc_now  # type: ignore
 
 
 class Base(DeclarativeBase):
@@ -30,11 +42,12 @@ class Project(Base):
 class Script(Base):
     __tablename__ = "scripts"
     id = Column(String, primary_key=True)
-    project_id = Column(String, ForeignKey("projects.id"))
+    project_id = Column(String, ForeignKey("projects.id", ondelete="CASCADE"))
     content = Column(Text, nullable=False)
     filename = Column(String)
-    script_format = Column(String, default="text")   # fdx, fountain, docx, pdf, text
+    script_format = Column(String, default="text")   # fdx, fountain, docx, pdf, text, cbz, epub
     version = Column(Integer, default=1)
+    created_at = Column(DateTime, default=utc_now)
 
     project = relationship("Project", back_populates="scripts")
     scenes = relationship("Scene", back_populates="script")
@@ -44,8 +57,8 @@ class Scene(Base):
     """Persisted scene — foundation for re-generation and version history."""
     __tablename__ = "scenes"
     id = Column(String, primary_key=True)
-    project_id = Column(String, ForeignKey("projects.id"))
-    script_id = Column(String, ForeignKey("scripts.id"))
+    project_id = Column(String, ForeignKey("projects.id", ondelete="CASCADE"))
+    script_id = Column(String, ForeignKey("scripts.id", ondelete="CASCADE"))
     scene_number = Column(Integer)
     heading = Column(String)
     content = Column(Text)
@@ -58,7 +71,7 @@ class Scene(Base):
 class StoryboardFrame(Base):
     __tablename__ = "storyboard_frames"
     id = Column(String, primary_key=True)
-    project_id = Column(String, ForeignKey("projects.id"))
+    project_id = Column(String, ForeignKey("projects.id", ondelete="CASCADE"))
     scene_number = Column(Integer)
     heading = Column(String)
     description = Column(Text)
@@ -71,7 +84,7 @@ class StoryboardFrame(Base):
     lens = Column(String)                # 24mm, 50mm anamorphic, telephoto …
     lighting = Column(String)            # Chiaroscuro, natural, three-point …
     scene_characters = Column(Text, default="[]")  # JSON list of character names in frame
-    
+
     # Multimodal Video / Animatic Attributes (Phase 4)
     video_path = Column(String, nullable=True)          # Local MP4 path or cloud video URL
     video_duration = Column(Float, default=4.0)         # Duration in seconds
@@ -86,14 +99,10 @@ class StoryboardFrame(Base):
 class Character(Base):
     """
     Per-project character with full visual profile and voice assignment.
-    Enables:
-      1. Consistent visual appearance across all storyboard frames
-      2. Voice assignment for TTS read-throughs
-      3. Character arc tracking across scenes
     """
     __tablename__ = "characters"
     id = Column(String, primary_key=True)
-    project_id = Column(String, ForeignKey("projects.id"))
+    project_id = Column(String, ForeignKey("projects.id", ondelete="CASCADE"))
     name = Column(String, nullable=False)
 
     # Visual profile — drives image generation consistency
@@ -102,6 +111,8 @@ class Character(Base):
     role = Column(String)               # narrative role
     wardrobe = Column(Text)             # Signature clothing and style
     visual_prompt = Column(Text)        # Compiled image-gen prompt fragment
+    reference_image = Column(Text)      # Hero portrait or turnaround sheet (NOV-03)
+    turnaround_image = Column(Text)     # 4-angle model sheet image URL / data URI
 
     # Voice / Read-Through
     voice_id = Column(String)           # alloy, echo, fable, onyx, nova, shimmer
@@ -121,24 +132,21 @@ class Character(Base):
 class CharacterArchetype(Base):
     """
     Global character archetype library — grows with every project analyzed.
-    Provides intelligent pre-population and cross-project visual consistency.
-
-    Scale: unlimited entries. At ~4KB/record, 50,000 archetypes ≈ 200MB.
-    Taxonomy: 14 narrative roles × 12 Jungian × 6 production tiers × 14 genre types
-              = ~14,112 possible distinct type combinations.
+    Taxonomy: 16 narrative roles × 12 Jungian × 6 production tiers × 16 genre types
+              = 18,432 possible distinct type combinations.
     """
     __tablename__ = "character_archetypes"
     id = Column(String, primary_key=True)
     name = Column(String, nullable=False)
-    narrative_role = Column(String)       # protagonist, antagonist, mentor, etc.
-    jungian_archetype = Column(String)    # the_hero, the_sage, the_rebel, etc.
-    production_tier = Column(String)      # series_regular, recurring, day_player, etc.
-    genre_type = Column(String)           # noir_detective, whistleblower, scientist, etc.
-    visual_prompt = Column(Text)          # Image-generation prompt fragment
-    voice_id = Column(String)             # alloy, echo, fable, onyx, nova, shimmer
-    voice_description = Column(Text)      # Casting director's voice notes
-    visual_style_notes = Column(Text)     # Cinematography notes for this type
-    wardrobe_signature = Column(Text)     # Defining wardrobe elements
+    narrative_role = Column(String)
+    jungian_archetype = Column(String)
+    production_tier = Column(String)
+    genre_type = Column(String)
+    visual_prompt = Column(Text)
+    voice_id = Column(String)
+    voice_description = Column(Text)
+    visual_style_notes = Column(Text)
+    wardrobe_signature = Column(Text)
     usage_count = Column(Integer, default=0)
     created_at = Column(DateTime, default=utc_now)
 
@@ -149,10 +157,11 @@ class ProviderConfiguration(Base):
     __tablename__ = "provider_configs"
     id = Column(String, primary_key=True)
     type = Column(String)
-    api_key = Column(String, nullable=True)       # Stored encrypted (enc: prefix)
+    api_key = Column(String, nullable=True)       # Stored encrypted (enc:v2: prefix)
     base_url = Column(String, nullable=True)
     model_name = Column(String, nullable=True)
     storyboard_style = Column(String, default="oscar_prestige")
+    allow_cloud_image_fallback = Column(Boolean, default=False)
 
 
 # ── Knowledge Base Model ──────────────────────────────────────────────────────
@@ -161,37 +170,66 @@ class KnowledgeEntry(Base):
     """Second Brain — Cinematic Knowledge Base entry."""
     __tablename__ = "knowledge_entries"
     id = Column(String, primary_key=True)
-    knowledge_type = Column(String, nullable=False)   # cinematography, narrative, etc.
+    knowledge_type = Column(String, nullable=False)
     title = Column(String, nullable=False)
     content = Column(Text, nullable=False)
     genre = Column(String, default="all")
-    tags = Column(Text, default="[]")                 # JSON array of string tags
+    tags = Column(Text, default="[]")
     source = Column(String, default="Analysis")
     confidence = Column(Float, default=0.8)
     usage_count = Column(Integer, default=0)
     created_at = Column(DateTime, default=utc_now)
 
 
+class ProductionJob(Base):
+    """Resumable/cancelable background production job tracker (ARCH-01)."""
+    __tablename__ = "production_jobs"
+    id = Column(String, primary_key=True)
+    project_id = Column(String, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False)
+    job_type = Column(String, nullable=False)           # batch_images | batch_animatics
+    status = Column(String, default="queued")           # queued | running | completed | failed | cancelled
+    total_items = Column(Integer, default=0)
+    completed_items = Column(Integer, default=0)
+    failed_items = Column(Integer, default=0)
+    current_label = Column(String, default="")
+    result_json = Column(Text, default="{}")
+    error_message = Column(Text, default="")
+    created_at = Column(DateTime, default=utc_now)
+    updated_at = Column(DateTime, default=utc_now)
+
+
 # ── Database Setup ────────────────────────────────────────────────────────────
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-DATABASE_PATH = os.path.join(BASE_DIR, "storyboard.db")
+DATABASE_PATH = os.environ.get("CINEMATRIX_DB_PATH") or os.path.join(BASE_DIR, "storyboard.db")
 DATABASE_URL = f"sqlite:///{DATABASE_PATH}"
 
 engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False})
+
+
+@event.listens_for(engine, "connect")
+def _set_sqlite_pragmas(dbapi_connection, _connection_record):
+    cursor = dbapi_connection.cursor()
+    try:
+        cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.execute("PRAGMA journal_mode=WAL")
+        cursor.execute("PRAGMA busy_timeout=5000")
+    finally:
+        cursor.close()
+
+
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 
-from sqlalchemy import text  # type: ignore
-
 def init_db():
     Base.metadata.create_all(bind=engine)
-    
+
     # Lightweight schema migrations for existing SQLite databases
     migrations = {
         "scripts": [
             ("script_format", "VARCHAR DEFAULT 'text'"),
             ("version", "INTEGER DEFAULT 1"),
+            ("created_at", "DATETIME"),
         ],
         "provider_configs": [
             ("storyboard_style", "VARCHAR DEFAULT 'oscar_prestige'"),
@@ -199,6 +237,7 @@ def init_db():
             ("model_name", "VARCHAR"),
             ("api_key", "VARCHAR"),
             ("type", "VARCHAR"),
+            ("allow_cloud_image_fallback", "BOOLEAN DEFAULT 0"),
         ],
         "storyboard_frames": [
             ("heading", "VARCHAR"),
@@ -224,6 +263,8 @@ def init_db():
             ("role", "VARCHAR"),
             ("wardrobe", "TEXT"),
             ("visual_prompt", "TEXT"),
+            ("reference_image", "TEXT"),
+            ("turnaround_image", "TEXT"),
             ("voice_id", "VARCHAR"),
             ("voice_provider", "VARCHAR DEFAULT 'openai'"),
             ("voice_description", "VARCHAR"),

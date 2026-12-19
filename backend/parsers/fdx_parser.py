@@ -4,9 +4,17 @@ Final Draft FDX parser.
 Final Draft's .fdx format is XML. Each paragraph has a Type attribute:
   "Scene Heading", "Action", "Character", "Dialogue",
   "Parenthetical", "Transition", "Shot", "General"
+
+Preserves character cue lines, parentheticals, and newline boundaries so
+Table Read and Fountain round-trip export retain full dialogue structure.
 """
 import xml.etree.ElementTree as ET
-from typing import List, Dict, Any
+from typing import Any, Dict, List
+
+try:
+    from security_utils import safe_xml_fromstring  # type: ignore
+except ImportError:
+    from backend.security_utils import safe_xml_fromstring  # type: ignore
 
 
 def parse_fdx(content: str) -> List[Dict[str, Any]]:
@@ -16,15 +24,12 @@ def parse_fdx(content: str) -> List[Dict[str, Any]]:
       [{"heading": str, "text": str, "characters": List[str], "content": List[str]}]
     """
     try:
-        root = ET.fromstring(content)
+        root = safe_xml_fromstring(content)
     except ET.ParseError as e:
         raise ValueError(f"Invalid FDX XML: {e}")
 
-    # FDX structure: <FinalDraft><Content><Paragraph Type="..."><Text>...</Text></Paragraph>
-    # Namespaces are rare in FDX but handle them gracefully
     content_node = root.find("Content")
     if content_node is None:
-        # Try with namespace wildcard
         content_node = root.find(".//{*}Content")
     if content_node is None:
         raise ValueError("No <Content> element found in FDX file.")
@@ -33,18 +38,16 @@ def parse_fdx(content: str) -> List[Dict[str, Any]]:
     current_scene: Dict[str, Any] | None = None
 
     for para in content_node:
-        tag = para.tag.split("}")[-1] if "}" in para.tag else para.tag  # strip namespace
+        tag = para.tag.split("}")[-1] if "}" in para.tag else para.tag
         if tag != "Paragraph":
             continue
 
         para_type = para.get("Type", "")
-        # Collect all text nodes within this paragraph (handles <Text> children)
         text_parts = []
         for child in para:
             child_tag = child.tag.split("}")[-1] if "}" in child.tag else child.tag
             if child_tag == "Text" and child.text:
                 text_parts.append(child.text)
-        # Also check direct text on the Paragraph element
         if para.text and para.text.strip():
             text_parts.insert(0, para.text.strip())
 
@@ -64,11 +67,25 @@ def parse_fdx(content: str) -> List[Dict[str, Any]]:
         elif para_type == "Character":
             if current_scene is not None:
                 current_scene["characters"].add(full_text)
-        elif para_type in ("Action", "Dialogue", "Parenthetical", "Transition", "Shot", "General"):
+                if current_scene["content"] and current_scene["content"][-1] != "":
+                    current_scene["content"].append("")
+                current_scene["content"].append(full_text.upper())
+        elif para_type in ("Dialogue", "Parenthetical"):
             if current_scene is not None:
                 current_scene["content"].append(full_text)
             else:
-                # Text before the first scene heading — treat as a preamble scene
+                current_scene = {
+                    "heading": "PREAMBLE",
+                    "content": [full_text],
+                    "characters": set(),
+                }
+        elif para_type in ("Action", "Transition", "Shot", "General"):
+            if current_scene is not None:
+                if current_scene["content"] and current_scene["content"][-1] != "":
+                    current_scene["content"].append("")
+                current_scene["content"].append(full_text)
+                current_scene["content"].append("")
+            else:
                 current_scene = {
                     "heading": "PREAMBLE",
                     "content": [full_text],
@@ -83,5 +100,10 @@ def parse_fdx(content: str) -> List[Dict[str, Any]]:
 
 
 def _finalize_scene(scene: Dict[str, Any]) -> None:
+    lines = scene["content"]
+    while lines and lines[0] == "":
+        lines.pop(0)
+    while lines and lines[-1] == "":
+        lines.pop()
     scene["characters"] = list(scene["characters"])
-    scene["text"] = " ".join(scene["content"])
+    scene["text"] = "\n".join(lines)

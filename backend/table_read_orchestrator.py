@@ -13,7 +13,7 @@ from typing import List, Dict, Any, Optional
 
 logger = logging.getLogger(__name__)
 
-AUDIO_DIR = Path(__file__).parent / "static" / "audio"
+AUDIO_DIR = Path(os.environ.get("CINEMATRIX_STATIC_DIR") or (Path(__file__).parent / "static")) / "audio"
 AUDIO_DIR.mkdir(parents=True, exist_ok=True)
 
 
@@ -43,14 +43,17 @@ class TableReadOrchestrator:
                     current_dialogue = []
                 continue
 
-            # Check if line is a Character Cue (ALL CAPS, short, not scene heading)
+            # Check if line is a Character Cue (ALL CAPS base name, e.g. HARRIS (V.O.) or ARTHUR [Voice: Onyx])
+            base_cue = re.sub(r'\s*[\(\[][^)\]]*[\)\]]', '', trimmed).strip()
             if (
-                trimmed.isupper()
-                and len(trimmed) < 30
-                and not trimmed.startswith("INT.")
-                and not trimmed.startswith("EXT.")
-                and not trimmed.startswith("CUT TO")
-                and not trimmed.startswith("FADE")
+                base_cue
+                and base_cue.isupper()
+                and 1 < len(base_cue) < 30
+                and not base_cue.startswith("INT.")
+                and not base_cue.startswith("EXT.")
+                and not base_cue.startswith("CUT TO")
+                and not base_cue.startswith("FADE")
+                and not trimmed.endswith(".")
             ):
                 if current_speaker and current_dialogue:
                     cues.append({
@@ -60,9 +63,7 @@ class TableReadOrchestrator:
                     })
                     current_dialogue = []
 
-                # Clean parentheticals e.g. HARRIS (V.O.) -> HARRIS
-                clean_char = re.sub(r'\(.*?\)', '', trimmed).strip()
-                current_speaker = clean_char
+                current_speaker = base_cue
             elif current_speaker:
                 # Accumulate dialogue
                 if not (trimmed.startswith("(") and trimmed.endswith(")")):
