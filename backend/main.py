@@ -1,7 +1,9 @@
 from typing import Optional, List, Dict, Any, Union
 from fastapi import FastAPI, UploadFile, File, BackgroundTasks, HTTPException, Request # type: ignore
-from fastapi.responses import JSONResponse # type: ignore
+from fastapi.responses import FileResponse, JSONResponse # type: ignore
 from fastapi.middleware.cors import CORSMiddleware # type: ignore
+from starlette.background import BackgroundTask  # type: ignore
+from starlette.middleware.trustedhost import TrustedHostMiddleware  # type: ignore
 from models.schemas import ProjectCreate, ScriptUpload, ProviderConfig # type: ignore
 from database.models import init_db, SessionLocal, Project, Script, Scene, Character, StoryboardFrame, ProviderConfiguration # type: ignore
 from script_parser import ScriptParser # type: ignore
@@ -30,6 +32,7 @@ import os
 import re
 import secrets
 import signal
+import tempfile
 import time
 import uuid
 import httpx # type: ignore
@@ -72,6 +75,7 @@ APP_VERSION = "3.4.0"
 # Per-process local control token (SEC-01) & batch render concurrency guard (SEC-02).
 SESSION_CONTROL_TOKEN = secrets.token_urlsafe(32)
 _BATCH_RENDER_SEMAPHORE = asyncio.Semaphore(2)
+_EXPORT_SEMAPHORE = asyncio.Semaphore(1)
 
 
 def _verify_session_token(request: Request, *, always_require: bool = False) -> None:
@@ -126,6 +130,28 @@ ALLOWED_ORIGINS = [
     "http://127.0.0.1:3000",
 ]
 
+_DEFAULT_ALLOWED_HOSTS = ["127.0.0.1", "localhost", "::1", "[::1]", "testserver"]
+_env_hosts = os.environ.get("CINEMATRIX_ALLOWED_HOSTS", "").strip()
+ALLOWED_HOSTS = (
+    [h.strip() for h in _env_hosts.split(",") if h.strip()]
+    if _env_hosts
+    else _DEFAULT_ALLOWED_HOSTS
+)
+
+
+# Starlette middleware is LIFO (last added = outermost):
+#   TrustedHostMiddleware (outermost) -> CORSMiddleware -> enforce_session_token (innermost)
+# This ensures CORS headers wrap 403 token rejections so the frontend can refresh & retry.
+@app.middleware("http")
+async def enforce_session_token(request: Request, call_next):
+    if request.method not in ("GET", "HEAD", "OPTIONS"):
+        try:
+            _verify_session_token(request)
+        except HTTPException as exc:
+            return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
+    return await call_next(request)
+
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED_ORIGINS,
@@ -134,6 +160,8 @@ app.add_middleware(
     allow_headers=["*"],
     expose_headers=["*"],
 )
+
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=ALLOWED_HOSTS)
 
 
 @app.exception_handler(Exception)
@@ -280,19 +308,24 @@ async def get_knowledge_stats():
 
 @app.post("/knowledge/learn")
 async def teach_knowledge(entry: dict):
-    """Manually add an insight to the Cinematic Knowledge Base."""
+    """Manually add an insight to the Cinematic Knowledge Base (provenance enforced, SEC-05)."""
     if not entry.get("title") or not entry.get("content"):
         raise HTTPException(status_code=400, detail="title and content are required")
+    try:
+        raw_conf = float(entry.get("confidence", 0.7))
+    except (TypeError, ValueError):
+        raw_conf = 0.7
+    safe_conf = max(0.0, min(0.7, raw_conf))
     entry_id = knowledge_base.learn(
         knowledge_type=entry.get("type", "cinematography"),
         title=entry["title"],
         content=entry["content"],
         genre=entry.get("genre", "all"),
         tags=entry.get("tags", []),
-        source=entry.get("source", "Manual Entry"),
-        confidence=float(entry.get("confidence", 0.8)),
+        source="User Submitted",
+        confidence=safe_conf,
     )
-    return {"status": "learned", "id": entry_id}
+    return {"status": "learned", "id": entry_id, "source": "User Submitted", "confidence": safe_conf}
 
 # ── Character Library Endpoints ───────────────────────────────────────────────
 
@@ -669,6 +702,16 @@ async def revert_script_version(project_id: str, version: int, request: Request)
 async def get_media_adapters():
     """Inspect available Tier-1 local and Tier-2 cloud video/audio adapters (NOV-01, NOV-05)."""
     return Tier2VideoAdapter.list_capabilities()
+
+
+@app.get("/media/elevenlabs/voices")
+async def get_elevenlabs_voices():
+    """List available ElevenLabs voices discovered at runtime (names + IDs only, never keys; CRIT-09)."""
+    voices = await ElevenLabsTTSAdapter.list_voices()
+    return {
+        "configured": ElevenLabsTTSAdapter.is_configured(),
+        "voices": [{"voice_id": v.get("voice_id", ""), "name": v.get("name", "")} for v in voices],
+    }
 
 
 @app.post("/projects/{project_id}/jobs")
@@ -1345,94 +1388,105 @@ async def export_greenlight_pitch_package(project_id: str):
         coverage = StoryDoctor.generate_coverage_summary(proj_name, scene_dicts, frame_dicts, char_dicts)
         beat_sheet = StoryDoctor.analyze_beat_sheet(scene_dicts, frame_dicts)
 
-        buf = io.BytesIO()
-        included_assets: List[str] = []
+        async with _EXPORT_SEMAPHORE:
+            tmp_zip = tempfile.NamedTemporaryFile(prefix="cinematrix-greenlight-", suffix=".zip", delete=False)
+            tmp_zip_path = tmp_zip.name
+            tmp_zip.close()
+            included_assets: List[str] = []
 
-        with _zipfile.ZipFile(buf, "w", _zipfile.ZIP_DEFLATED) as zf:
-            # 1. Executive Storyboard PDF
-            if frame_dicts:
-                sb_pdf = await asyncio.to_thread(
-                    ExportService.generate_pdf_bytes,
-                    project_name=proj_name,
-                    frames=frame_dicts,
-                    script_format=(script.script_format if script else "Screenplay") or "Screenplay",
-                    storyboard_style=style_label,
-                )
-                zf.writestr("01_Executive_Storyboard_Deck.pdf", sb_pdf)
-                included_assets.append("01_Executive_Storyboard_Deck.pdf")
-
-            # 2. All-Acts Story Doctor Coverage & 15-Beat Sheet JSON
-            zf.writestr(
-                "02_Story_Doctor_Coverage_All_Acts.json",
-                json.dumps({"coverage": coverage, "beat_sheet": beat_sheet}, indent=2),
-            )
-            included_assets.append("02_Story_Doctor_Coverage_All_Acts.json")
-
-            # 3. Visual Character Look-Book PDF
-            if char_dicts:
-                lb_pdf = await asyncio.to_thread(
-                    ConceptArtEngine.generate_lookbook_pdf,
-                    project_name=proj_name,
-                    characters=char_dicts,
-                )
-                zf.writestr("03_Character_LookBook_Casting_Deck.pdf", lb_pdf)
-                included_assets.append("03_Character_LookBook_Casting_Deck.pdf")
-
-            # 4. Production Shot List CSV (formula-sanitized)
-            if frame_dicts:
-                csv_buf = io.StringIO()
-                writer = _csv.writer(csv_buf)
-                writer.writerow(["Scene", "Heading", "Shot Type", "Camera Movement", "Lens", "Lighting", "Intensity", "Description"])
-                for fd in frame_dicts:
-                    writer.writerow([
-                        sanitize_csv_cell(fd["scene_number"]),
-                        sanitize_csv_cell(fd["heading"] or ""),
-                        sanitize_csv_cell(fd["shot_type"] or ""),
-                        sanitize_csv_cell(fd["camera_movement"] or ""),
-                        sanitize_csv_cell(fd["lens"] or ""),
-                        sanitize_csv_cell(fd["lighting"] or ""),
-                        sanitize_csv_cell(fd["intensity_score"] or 5.0),
-                        sanitize_csv_cell(fd["description"] or ""),
-                    ])
-                zf.writestr("04_Production_Shot_List.csv", csv_buf.getvalue())
-                included_assets.append("04_Production_Shot_List.csv")
-
-            # 5. Fountain Screenplay Round-Trip
-            if script and script.content:
-                zf.writestr("05_Screenplay_Roundtrip.fountain", script.content)
-                included_assets.append("05_Screenplay_Roundtrip.fountain")
-
-            # 6. Pre-compiled Master Animatic Reel MP4 (if present)
-            reel_file = f"master_reel_{sanitize_filename_slug(project_id, 'project')}.mp4"
             try:
-                reel_path = resolve_video_output_path(reel_file)
-                if reel_path.is_file():
-                    zf.write(str(reel_path), "06_Master_Animatic_Reel.mp4")
-                    included_assets.append("06_Master_Animatic_Reel.mp4")
+                with _zipfile.ZipFile(tmp_zip_path, "w", _zipfile.ZIP_DEFLATED) as zf:
+                    # 1. Executive Storyboard PDF
+                    if frame_dicts:
+                        sb_pdf = await asyncio.to_thread(
+                            ExportService.generate_pdf_bytes,
+                            project_name=proj_name,
+                            frames=frame_dicts,
+                            script_format=(script.script_format if script else "Screenplay") or "Screenplay",
+                            storyboard_style=style_label,
+                        )
+                        zf.writestr("01_Executive_Storyboard_Deck.pdf", sb_pdf)
+                        included_assets.append("01_Executive_Storyboard_Deck.pdf")
+
+                    # 2. All-Acts Story Doctor Coverage & 15-Beat Sheet JSON
+                    zf.writestr(
+                        "02_Story_Doctor_Coverage_All_Acts.json",
+                        json.dumps({"coverage": coverage, "beat_sheet": beat_sheet}, indent=2),
+                    )
+                    included_assets.append("02_Story_Doctor_Coverage_All_Acts.json")
+
+                    # 3. Visual Character Look-Book PDF
+                    if char_dicts:
+                        lb_pdf = await asyncio.to_thread(
+                            ConceptArtEngine.generate_lookbook_pdf,
+                            project_name=proj_name,
+                            characters=char_dicts,
+                        )
+                        zf.writestr("03_Character_LookBook_Casting_Deck.pdf", lb_pdf)
+                        included_assets.append("03_Character_LookBook_Casting_Deck.pdf")
+
+                    # 4. Production Shot List CSV (formula-sanitized)
+                    if frame_dicts:
+                        csv_buf = io.StringIO()
+                        writer = _csv.writer(csv_buf)
+                        writer.writerow(["Scene", "Heading", "Shot Type", "Camera Movement", "Lens", "Lighting", "Intensity", "Description"])
+                        for fd in frame_dicts:
+                            writer.writerow([
+                                sanitize_csv_cell(fd["scene_number"]),
+                                sanitize_csv_cell(fd["heading"] or ""),
+                                sanitize_csv_cell(fd["shot_type"] or ""),
+                                sanitize_csv_cell(fd["camera_movement"] or ""),
+                                sanitize_csv_cell(fd["lens"] or ""),
+                                sanitize_csv_cell(fd["lighting"] or ""),
+                                sanitize_csv_cell(fd["intensity_score"] or 5.0),
+                                sanitize_csv_cell(fd["description"] or ""),
+                            ])
+                        zf.writestr("04_Production_Shot_List.csv", csv_buf.getvalue())
+                        included_assets.append("04_Production_Shot_List.csv")
+
+                    # 5. Fountain Screenplay Round-Trip
+                    if script and script.content:
+                        zf.writestr("05_Screenplay_Roundtrip.fountain", script.content)
+                        included_assets.append("05_Screenplay_Roundtrip.fountain")
+
+                    # 6. Pre-compiled Master Animatic Reel MP4 (if present)
+                    reel_file = f"master_reel_{sanitize_filename_slug(project_id, 'project')}.mp4"
+                    try:
+                        reel_path = resolve_video_output_path(reel_file)
+                        if reel_path.is_file():
+                            zf.write(str(reel_path), "06_Master_Animatic_Reel.mp4")
+                            included_assets.append("06_Master_Animatic_Reel.mp4")
+                    except Exception:
+                        pass
+
+                    # 0. Provenance & Production Manifest
+                    manifest = {
+                        "manifest_version": "1.0",
+                        "platform": "CineMatrix Studio",
+                        "version": APP_VERSION,
+                        "generated_at": utc_now_iso() + "Z",
+                        "project_id": project_id,
+                        "project_name": proj_name,
+                        "pacing_grade": coverage.get("pacing_grade"),
+                        "act_distribution": coverage.get("act_distribution"),
+                        "assets": included_assets,
+                    }
+                    zf.writestr("00_PRODUCTION_MANIFEST.json", json.dumps(manifest, indent=2))
             except Exception:
-                pass
+                try:
+                    os.remove(tmp_zip_path)
+                except OSError:
+                    pass
+                raise
 
-            # 0. Provenance & Production Manifest
-            manifest = {
-                "platform": "CineMatrix Studio",
-                "version": APP_VERSION,
-                "generated_at": utc_now_iso() + "Z",
-                "project_id": project_id,
-                "project_name": proj_name,
-                "pacing_grade": coverage.get("pacing_grade"),
-                "act_distribution": coverage.get("act_distribution"),
-                "assets": included_assets,
-            }
-            zf.writestr("00_PRODUCTION_MANIFEST.json", json.dumps(manifest, indent=2))
-
-        buf.seek(0)
-        filename = f"greenlight-pitch-package-{proj_slug}.zip"
-        logger.info("EXPORT: Built Greenlight Pitch Package for %s (%s assets)", project_id, len(included_assets))
-        return _Resp(
-            content=buf.getvalue(),
-            media_type="application/zip",
-            headers={"Content-Disposition": f"attachment; filename=\"{filename}\""},
-        )
+            filename = f"greenlight-pitch-package-{proj_slug}.zip"
+            logger.info("EXPORT: Built Greenlight Pitch Package for %s (%s assets)", project_id, len(included_assets))
+            return FileResponse(
+                path=tmp_zip_path,
+                media_type="application/zip",
+                filename=filename,
+                background=BackgroundTask(lambda p: os.path.exists(p) and os.remove(p), tmp_zip_path),
+            )
     finally:
         db.close()
 
@@ -1752,6 +1806,8 @@ async def story_doctor_chat(project_id: str, body: dict):
     message = (body.get("message") or "").strip()
     if not message:
         raise HTTPException(status_code=400, detail="Message is required")
+    if len(message) > 4000:
+        raise HTTPException(status_code=413, detail="Message exceeds 4000 character limit.")
 
     selected_beat_id = (body.get("selected_beat_id") or "").strip()
     requested_scene_num = body.get("scene_number")

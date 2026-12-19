@@ -147,7 +147,7 @@ export const CharacterLibraryView: React.FC<CharacterLibraryViewProps> = ({ proj
         const textToSpeak = customText || customAuditionText[key] || `${charName || 'Character'}: Every element is used because the story demands it.`;
 
         try {
-            const resp = await fetch(`${API_BASE}/characters/audition`, {
+            const resp = await apiFetch('/characters/audition', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -192,7 +192,7 @@ export const CharacterLibraryView: React.FC<CharacterLibraryViewProps> = ({ proj
         setProjectChars(prev => prev.map(c => c.id === charId ? { ...c, voice_id: newVoiceId } : c));
 
         try {
-            const resp = await fetch(`${API_BASE}/projects/${projectId}/characters/${charId}`, {
+            const resp = await apiFetch(`/projects/${projectId}/characters/${charId}`, {
                 method: 'PATCH',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ voice_id: newVoiceId }),

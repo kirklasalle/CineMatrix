@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Upload, FileText, CheckCircle, AlertCircle, Shield, BookOpen, Sparkles, ArrowRight, Layers, Cpu } from 'lucide-react';
-import { API_BASE } from '../utils/api';
+import { apiFetch } from '../utils/api';
 import { ExampleScriptsHub, ExampleScriptMeta } from './ExampleScriptsHub';
 
 interface ScriptUploaderProps {
@@ -63,7 +63,7 @@ export const ScriptUploader: React.FC<ScriptUploaderProps> = ({ onUploadSuccess,
         formData.append('file', file);
 
         try {
-            const response = await fetch(`${API_BASE}/projects/${projectId}/scripts`, {
+            const response = await apiFetch(`/projects/${projectId}/scripts`, {
                 method: 'POST',
                 body: formData,
             });
@@ -84,7 +84,7 @@ export const ScriptUploader: React.FC<ScriptUploaderProps> = ({ onUploadSuccess,
     const handleLoadExample = async (category: string, filename: string) => {
         setLoadingExample(filename);
         try {
-            const response = await fetch(`${API_BASE}/projects/${projectId}/load-example`, {
+            const response = await apiFetch(`/projects/${projectId}/load-example`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ category, filename }),

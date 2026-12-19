@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Sparkles, BookOpen, Film, Layers, Play, Eye, FileText, Search, Clock, Cpu, Check, ArrowRight, X, RefreshCw } from 'lucide-react';
-import { API_BASE } from '../utils/api';
+import { API_BASE, apiFetch } from '../utils/api';
 
 export interface ExampleScriptMeta {
     id: string;
@@ -82,7 +82,7 @@ export const ExampleScriptsHub: React.FC<ExampleScriptsHubProps> = ({
         try {
             if (currentProjectId) {
                 // Load into existing project
-                const resp = await fetch(`${API_BASE}/projects/${currentProjectId}/load-example`, {
+                const resp = await apiFetch(`/projects/${currentProjectId}/load-example`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ category: example.category, filename: example.filename }),
@@ -92,7 +92,7 @@ export const ExampleScriptsHub: React.FC<ExampleScriptsHubProps> = ({
                 }
             } else {
                 // 1-Click Create new project with example
-                const resp = await fetch(`${API_BASE}/projects/create-with-example`, {
+                const resp = await apiFetch('/projects/create-with-example', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ category: example.category, filename: example.filename }),

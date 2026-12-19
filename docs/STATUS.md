@@ -1,13 +1,13 @@
 # CineMatrix Studio — Project Status
 
 **Document owner:** Kirk LaSalle
-**Last updated:** 2026-12-18
-**Current version:** 3.4.0 (Phase 0 remediation complete — Phases 1–3 in progress)
+**Last updated:** 2026-12-19
+**Current version:** 3.4.0 (Phases 0–1 complete — Phase 2 in progress)
 **Release channel:** Early Adopter Creator Desktop Release
-**Overall state:** 🟡 **Phase 0 Remediated** — Safe rewrite flow, full-length scored H.264 reels, streaming KB distillation fix, beat-detection eval set, and truthful pacing grades shipped. Security hardening (Phase 1), architecture/reference lock (Phase 2), and UI/UX redesign (Phase 3) are queued next.
+**Overall state:** 🟡 **Phases 0–1 Remediated** — Phase 0 data-integrity, scored-reel, knowledge-base, and beat-evaluation fixes are shipped. Phase 1 host validation, mutation-token protection, bounded inputs, streamed exports, knowledge provenance, and dependency/licensing updates are verified. Phase 2 jobs, architecture, and reference consistency remain in progress; Phase 3 UI/UX work is queued.
 
 > This is the single source of truth for "where is CineMatrix right now?".
-> Latest evidence: [Principal-Engineer Due-Diligence Audit & Remediation Ledger, 2026-11-25](./AUDIT_2026-11-25.md). Prior audits: [AUDIT_2026-10-16.md](./AUDIT_2026-10-16.md), [AUDIT_2026-10-14.md](./AUDIT_2026-10-14.md). Forward plan: [ROADMAP.md](./ROADMAP.md).
+> Latest evidence: [Due-Diligence Audit #3, 2026-12-19](./AUDIT_2026-12-19.md). Prior audits: [AUDIT_2026-11-25.md](./AUDIT_2026-11-25.md), [AUDIT_2026-10-16.md](./AUDIT_2026-10-16.md), [AUDIT_2026-10-14.md](./AUDIT_2026-10-14.md). Forward plan: [ROADMAP.md](./ROADMAP.md).
 
 ---
 
@@ -20,11 +20,11 @@
 | **Repository** | [`kirklasalle/CineMatrix`](https://github.com/kirklasalle/CineMatrix) |
 | **Backend** | FastAPI 0.139 · Python 3.14 (CI: 3.12) · 60 REST endpoints (65 total routes) |
 | **Frontend** | React 18 · TypeScript 5.2 (strict) · Vite 5.4 · Tailwind 3 |
-| **Tests** | **165 backend passing** (`pytest`, isolated temp DB + network-blocked) · **4 frontend passing** (`vitest` + React Testing Library) · 0 failing |
+| **Tests** | **179 backend passing** (`pytest`, isolated temp DB + network-blocked) · **4 frontend passing** (`vitest` + React Testing Library) · 0 failing |
 | **Build** | ✅ `tsc --noEmit` clean · ✅ Vite production build clean · ✅ `build_desktop.py` bundle with 27 examples |
 | **Lint** | ✅ Exit 0 (`71 warnings` tracked for Phase 3 zero-warning gate) |
 | **Licensing** | ✅ 100% permissive runtime dependencies (AGPL-3.0 `PyMuPDF` & unused `chromadb` removed) |
-| **Critical / High Audit Blockers** | **All Phase 0–2 blockers closed** (see [AUDIT_2026-11-25.md](./AUDIT_2026-11-25.md)) |
+| **Audit Remediation** | **Phase 0–1 findings verified; Phase 2 findings remain open** (see [AUDIT_2026-12-19.md](./AUDIT_2026-12-19.md)) |
 
 ---
 
@@ -34,8 +34,8 @@
 | --- | --- | --- |
 | Install from clean checkout | 🟢 Healthy | Lean permissive dependency set (`pypdf`/`pdfplumber`, no `PyMuPDF`, no `chromadb`) |
 | Backend boot & governance | 🟢 Healthy | Pinned SHA-256 governance integrity verification halts on tampering; rotating logs |
-| Security & trust boundaries | 🟢 Hardened | Loopback-only binds, explicit CORS, fail-closed `enc:v2:` crypto, `base_url` key-merge guard, SSRF/static-dir guards, ZIP/XML limits, opt-in cloud fallback |
-| Backend test suite | 🟢 Healthy & Isolated | 155/155 passing in disposable temp dir with zero outbound sockets/HTTP |
+| Security & trust boundaries | 🟢 Hardened | Loopback-only binds, `TrustedHostMiddleware`, explicit CORS, mutation session tokens, bounded sensitive inputs, fail-closed `enc:v2:` crypto, `base_url` key-merge guard, SSRF/static-dir guards, ZIP/XML limits, opt-in cloud fallback |
+| Backend test suite | 🟢 Healthy & Isolated | 179/179 passing in disposable temp dir with zero outbound sockets/HTTP |
 | Frontend build & typecheck | 🟢 Healthy | Strict TypeScript, clean Vite production build, API keys redacted from App state/debug |
 | Desktop release bundle | 🟢 Healthy | `dist_release/` now ships all 27 `docs/examples/` files; smoke test verifies `/examples` + preview |
 | Cross-studio workflows | 🟢 Verified | Streaming persists `Scene` & `Character`; Table Read preserves dialogue cues; `.cbz` & Graphic Novel PDF embed images; batch master reel compiles cleanly without temp file leaks |
@@ -65,7 +65,7 @@
 1. **Loopback desktop security model.** CineMatrix is a single-user local studio without multi-user auth. Never expose port 8000 beyond `127.0.0.1`.
 2. **Frontend automated tests & lint cleanup (Phase 13).** `tsc` and `eslint` pass with 0 errors, ~84 warnings; Vitest/Playwright browser tests are not yet installed.
 3. **Dev-toolchain npm advisories.** `npm audit fix` resolved all high-severity runtime/build advisories (16 → 8). The remaining dev-only advisories (`esbuild <=0.24.2` via Vite 5, `minimatch` via `@typescript-eslint@7`) require a major Vite/ESLint upgrade tracked for Phase 13.
-4. **Long-running job queue (Phase 12 continuation).** Blocking media work is now offloaded off the asyncio event loop via `asyncio.to_thread`, but multi-minute batch jobs still run within a single HTTP request without resumable job IDs/cancellation.
+4. **Production job restart recovery (Phase 2).** Job IDs, progress polling, and cancellation are available; safely resuming unfinished work after a server restart remains in progress.
 5. **RAR `.cbr` archives.** `.cbr` uploads return a clear `400` error requesting `.cbz` (ZIP) repackaging rather than bundling proprietary/unrar binaries.
 6. **Cross-platform launcher (Phase 14).** `desktop_launcher.py` browser discovery targets Windows Edge/Chrome paths first.
 

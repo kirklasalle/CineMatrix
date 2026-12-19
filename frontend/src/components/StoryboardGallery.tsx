@@ -194,7 +194,7 @@ export const StoryboardGallery: React.FC<StoryboardGalleryProps> = ({ projectId,
         setStreamGenre(null);
 
         try {
-            const resp = await fetch(`${API_BASE}/projects/${projectId}/generate-stream`, {
+            const resp = await apiFetch(`/projects/${projectId}/generate-stream`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(config || { type: 'openai', api_key: '' })
@@ -257,7 +257,7 @@ export const StoryboardGallery: React.FC<StoryboardGalleryProps> = ({ projectId,
         setFrames(prev => prev.map(f => f.id === frameId ? { ...f, generating: true, imageError: null } : f));
         setNotification(null);
         try {
-            const resp = await fetch(`${API_BASE}/frames/${frameId}/generate-image`, {
+            const resp = await apiFetch(`/frames/${frameId}/generate-image`, {
                 method: 'POST'
             });
             const data = await resp.json();
@@ -317,7 +317,7 @@ export const StoryboardGallery: React.FC<StoryboardGalleryProps> = ({ projectId,
         const motion = frameMotionPresets[frame.id] || frame.motion_preset || 'dolly_in';
         setAnimatingFrameId(frame.id);
         try {
-            const resp = await fetch(`${API_BASE}/frames/${frame.id}/generate-animatic`, {
+            const resp = await apiFetch(`/frames/${frame.id}/generate-animatic`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ motion_preset: motion, duration: 3.5 })

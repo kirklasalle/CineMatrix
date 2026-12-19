@@ -4,7 +4,7 @@ import {
     Bug, Terminal, Copy, Download, RefreshCw, ChevronDown, ChevronRight, Save,
     Cpu, Layers, ChevronUp, ExternalLink, Coins, Palette
 } from 'lucide-react';
-import { API_BASE } from '../utils/api';
+import { API_BASE, apiFetch } from '../utils/api';
 
 const STORYBOARD_STYLES = [
     { id: 'oscar_prestige', name: 'Oscar-Level Prestige', category: 'Prestige Cinema', desc: 'Lubezki natural light. Deakins master control.' },
@@ -100,7 +100,7 @@ export const Configuration: React.FC<ConfigurationProps> = ({ onSave }) => {
             };
 
             const startTime = Date.now();
-            const resp = await fetch(`${API_BASE}/providers/models`, {
+            const resp = await apiFetch('/providers/models', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(config)
@@ -187,7 +187,7 @@ export const Configuration: React.FC<ConfigurationProps> = ({ onSave }) => {
             };
 
             const startTime = Date.now();
-            const resp = await fetch(`${API_BASE}/providers/test`, {
+            const resp = await apiFetch('/providers/test', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(config)
@@ -239,7 +239,7 @@ export const Configuration: React.FC<ConfigurationProps> = ({ onSave }) => {
             };
 
             const startTime = Date.now();
-            const resp = await fetch(`${API_BASE}/providers/save`, {
+            const resp = await apiFetch('/providers/save', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(config)
@@ -274,7 +274,7 @@ export const Configuration: React.FC<ConfigurationProps> = ({ onSave }) => {
                 model_name: selectedModel,
                 storyboard_style: storyboardStyle,
             };
-            const resp = await fetch(`${API_BASE}/providers/balance`, {
+            const resp = await apiFetch('/providers/balance', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(config)

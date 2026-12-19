@@ -12,7 +12,7 @@ import { ShutdownModal } from './components/ShutdownModal'
 import { NleShortcutsModal } from './components/NleShortcutsModal'
 import { ProductionPipelineRail, PipelineStageView } from './components/ProductionPipelineRail'
 import { useNleKeyboardShortcuts, StudioView } from './hooks/useNleKeyboardShortcuts'
-import { API_BASE } from './utils/api'
+import { API_BASE, apiFetch } from './utils/api'
 
 interface SavedProject {
     id: string;
@@ -112,7 +112,7 @@ function App() {
 
     const handleCreateProject = async () => {
         try {
-            const resp = await fetch(`${API_BASE}/projects`, {
+            const resp = await apiFetch('/projects', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ name: 'New Storyboard Project', description: 'AI Screenplay Analysis' })
@@ -140,7 +140,7 @@ function App() {
             return;
         }
         try {
-            const resp = await fetch(`${API_BASE}/projects/${id}`, { method: 'DELETE' });
+            const resp = await apiFetch(`/projects/${id}`, { method: 'DELETE' });
             if (resp.ok) {
                 setProjects(prev => prev.filter(p => p.id !== id));
                 if (projectId === id) {
