@@ -165,6 +165,51 @@ BLAKE_SNYDER_BEATS = [
 ]
 
 
+ACTION_LEXICON = frozenset({
+    "burst", "crash", "slam", "slams", "explosion", "explode", "fire", "gun", "gunfire", "shot",
+    "rifle", "pistol", "blood", "bleeding", "scream", "screams", "screaming", "shatter", "shatters",
+    "alarm", "alarms", "siren", "sirens", "ambush", "attack", "chase", "sprint", "sprints", "fight",
+    "confront", "confronts", "showdown", "battle", "trap", "trapped", "surrounded", "dead", "murder",
+    "collapse", "collapses", "lost", "defeat", "defeated", "ruins", "broken", "panic",
+    "roar", "roaring", "thunder", "lightning", "storm", "shockwave", "blast", "rips", "tears",
+    "wounded", "unconscious", "flatline", "shackles", "swarms", "swarm", "freezes", "horror",
+})
+
+QUIET_LEXICON = frozenset({
+    "alone", "quiet", "quietly", "silence", "silent", "silently", "soft", "softly", "calm", "calmly",
+    "gently", "gentle", "morning", "sunrise", "sunset", "dawn", "tea", "coffee", "sits", "sit",
+    "weeps", "sigh", "pauses", "sleep", "sleeping", "warm", "warmly", "smiles", "smiling",
+    "drifts", "peaceful", "fade", "fades", "empty", "still", "dust", "motes", "whispers", "whisper",
+})
+
+
+def estimate_text_intensity(text: str) -> float:
+    """
+    Heuristic dramatic intensity estimate (1.0–10.0) directly from scene prose
+    for beat-placement fallback when no AI storyboard frame score exists yet.
+    """
+    low = (text or "").lower()
+    words = re.findall(r"[a-z']+", low)
+    if not words:
+        return 5.0
+    score = 5.0
+    action_hits = sum(1 for w in words if w in ACTION_LEXICON)
+    quiet_hits = sum(1 for w in words if w in QUIET_LEXICON)
+    bangs = low.count("!")
+    score += min(3.8, action_hits * 0.65)
+    score += min(2.2, bangs * 0.55)
+    score -= min(2.8, quiet_hits * 0.40)
+    sents = [s.strip() for s in re.split(r"[.!?]+", text or "") if s.strip()]
+    if len(sents) >= 4 and (len(words) / len(sents)) < 9.0:
+        score += 0.5
+    return round(max(1.0, min(10.0, score)), 2)
+
+
+def _count_keyword_hits(keywords: List[str], text_lower: str) -> int:
+    """Count dramaturgic keyword matches using strict word boundaries (CRIT-10)."""
+    return sum(1 for kw in keywords if re.search(rf"\b{re.escape(kw.lower())}\b", text_lower))
+
+
 def _act_for_progress(progress_pct: float) -> str:
     if progress_pct <= 25.0:
         return "act_1"
@@ -200,11 +245,15 @@ class StoryDoctor:
             }
 
         frame_intensity_map: Dict[int, Dict[str, Any]] = {}
+        has_scored_frames = False
         if frames:
             for f in frames:
                 s_num = f.get("scene_number", 1)
+                raw_score = f.get("intensity_score")
+                if raw_score is not None:
+                    has_scored_frames = True
                 frame_intensity_map[s_num] = {
-                    "score": float(f.get("intensity_score") or 5.0),
+                    "score": float(raw_score if raw_score is not None else 5.0),
                     "type": f.get("intensity_type") or "Scene",
                     "moment": f.get("moment_summary") or "",
                     "image": f.get("image_path") or "",
@@ -238,8 +287,13 @@ class StoryDoctor:
                     cand = scenes[cand_idx]
                     c_num = cand.get("scene_number", cand_idx + 1)
                     c_info = frame_intensity_map.get(c_num, {})
-                    c_int = float(c_info.get("score", 5.0))
-                    c_text = f"{cand.get('heading', '')} {cand.get('content', '')}".lower()
+                    raw_text = f"{cand.get('heading', '')} {cand.get('content', '')}"
+                    c_int = (
+                        float(c_info["score"])
+                        if "score" in c_info
+                        else estimate_text_intensity(raw_text)
+                    )
+                    c_text = raw_text.lower()
 
                     # 1. Proximity score (0..1)
                     dist_norm = abs(cand_idx - ideal_idx) / max(1.0, float(window_radius))
@@ -249,8 +303,8 @@ class StoryDoctor:
                     int_diff = abs(c_int - beat["ideal_intensity"])
                     int_score = max(0.0, 1.0 - (int_diff / 6.0))
 
-                    # 3. Dramaturgic keyword signal
-                    kw_hits = sum(1 for kw in beat["keywords"] if kw in c_text)
+                    # 3. Dramaturgic keyword signal (word-boundary matched, CRIT-10)
+                    kw_hits = _count_keyword_hits(beat["keywords"], c_text)
                     kw_score = min(1.0, kw_hits * 0.35)
 
                     # 4. Slight penalty for reusing an already-claimed scene when alternatives exist
@@ -312,48 +366,57 @@ class StoryDoctor:
         max_act3 = max(act3_scores) if act3_scores else 5.0
 
         pacing_warnings: List[str] = []
-        grade_points = 100
+        pacing_score: Optional[int]
 
-        if total_scenes < 6:
-            pacing_warnings.append(
-                f"Short structural canvas ({total_scenes} scenes): multiple Blake Snyder beats share scenes."
-            )
-            grade_points -= 14
-        elif total_scenes < 10:
-            grade_points -= 6
-
-        if frames and std_dev < 0.65:
-            pacing_warnings.append(
-                f"Flat tension arc (σ={std_dev:.2f}): vary quiet character beats against high-stakes escalations."
-            )
-            grade_points -= 15
-
-        if frames and max_act3 < max_act1:
-            pacing_warnings.append(
-                f"Act III climax intensity ({max_act3:.1f}) trails Act I peak ({max_act1:.1f}); escalate third-act stakes."
-            )
-            grade_points -= 12
-
-        if frames and max_act3 < 7.0:
-            pacing_warnings.append(
-                f"Climax intensity ({max_act3:.1f}/10) is restrained; sharpen the Finale confrontation."
-            )
-            grade_points -= 8
-
-        if act_1_count == 0 or act_3_count == 0:
-            pacing_warnings.append("Missing dedicated Act I or Act III scene allocation.")
-            grade_points -= 15
-
-        if grade_points >= 90:
-            pacing_grade = "A (Oscar Grade)"
-        elif grade_points >= 82:
-            pacing_grade = "A- (Festival Ready)"
-        elif grade_points >= 74:
-            pacing_grade = "B+ (Solid Draft)"
-        elif grade_points >= 64:
-            pacing_grade = "B (Needs Act Polish)"
+        if not has_scored_frames:
+            # CRIT-07: Never award a pacing grade without analyzed storyboard frame scores.
+            pacing_grade = "Not yet graded"
+            pacing_score = None
+            pacing_warnings.append("Analyze the script to grade pacing.")
         else:
-            pacing_grade = "C+ (Structural Rewrite)"
+            grade_points = 100
+
+            if total_scenes < 6:
+                pacing_warnings.append(
+                    f"Short structural canvas ({total_scenes} scenes): multiple Blake Snyder beats share scenes."
+                )
+                grade_points -= 14
+            elif total_scenes < 10:
+                grade_points -= 6
+
+            if std_dev < 0.65:
+                pacing_warnings.append(
+                    f"Flat tension arc (σ={std_dev:.2f}): vary quiet character beats against high-stakes escalations."
+                )
+                grade_points -= 15
+
+            if max_act3 < max_act1:
+                pacing_warnings.append(
+                    f"Act III climax intensity ({max_act3:.1f}) trails Act I peak ({max_act1:.1f}); escalate third-act stakes."
+                )
+                grade_points -= 12
+
+            if max_act3 < 7.0:
+                pacing_warnings.append(
+                    f"Climax intensity ({max_act3:.1f}/10) is restrained; sharpen the Finale confrontation."
+                )
+                grade_points -= 8
+
+            if act_1_count == 0 or act_3_count == 0:
+                pacing_warnings.append("Missing dedicated Act I or Act III scene allocation.")
+                grade_points -= 15
+
+            if grade_points >= 90:
+                pacing_grade = "A (Oscar Grade)"
+            elif grade_points >= 82:
+                pacing_grade = "A- (Festival Ready)"
+            elif grade_points >= 74:
+                pacing_grade = "B+ (Solid Draft)"
+            elif grade_points >= 64:
+                pacing_grade = "B (Needs Act Polish)"
+            else:
+                pacing_grade = "C+ (Structural Rewrite)"
+            pacing_score = max(0, min(100, grade_points))
 
         return {
             "total_scenes": total_scenes,
@@ -365,7 +428,7 @@ class StoryDoctor:
                 "act_3": act_3_count,
             },
             "pacing_grade": pacing_grade,
-            "pacing_score": max(0, min(100, grade_points)),
+            "pacing_score": pacing_score,
             "intensity_std_dev": round(std_dev, 2),
             "pacing_warnings": pacing_warnings,
             "summary": (
@@ -502,7 +565,7 @@ class StoryDoctor:
             "cast_size": len(all_chars),
             "average_intensity": avg_intensity,
             "pacing_grade": beat_analysis["pacing_grade"],
-            "pacing_score": beat_analysis.get("pacing_score", 80),
+            "pacing_score": beat_analysis.get("pacing_score"),
             "act_distribution": beat_analysis["act_distribution"],
             "diagnostics": beat_analysis.get("pacing_warnings", []),
             "strengths": strengths,

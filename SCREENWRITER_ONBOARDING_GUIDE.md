@@ -1,7 +1,7 @@
-# CineMatrix Studio v3.3 — Screenwriter & Creator Onboarding Guide
-> **"From Final Draft to Animatics, Table Read & 300 DPI Graphic Novel in 60 Seconds."**  
+# CineMatrix Studio v3.4 — Screenwriter & Creator Onboarding Guide
+> **"From Final Draft to Storyboards, Table Read & Graphic Novel."**  
 > **Founder & Sovereign Architect:** Kirk LaSalle  
-> **Platform Version:** 3.3.0 (Oscar Prestige Edition)
+> **Platform Version:** 3.4.0
 > **Repository:** [github.com/kirklasalle/CineMatrix](https://github.com/kirklasalle/CineMatrix)
 
 ---
@@ -10,7 +10,7 @@
 
 Traditional film pre-production is slow and exorbitantly expensive: hiring human storyboard artists costs indie filmmakers between **$15,000 and $50,000 per feature film**, requiring weeks of back-and-forth sketches.
 
-**CineMatrix Studio** replaces this bottleneck with an Oscar-tier, local-first pre-visualization ecosystem in a box. In under 60 seconds, CineMatrix digests your raw screenplay, breaks down every scene into dramatic beats, generates camera shot compositions, auditions multiple voice actors for table reads, audits narrative pacing via Blake Snyder’s 15-beat dramaturgy, and compiles full-motion animatics and print-ready graphic novels.
+**CineMatrix Studio** replaces this bottleneck with a local-first pre-visualization workspace. Depending on your script length and selected provider (local Ollama vs. cloud APIs), CineMatrix digests your screenplay, breaks down scenes into dramatic beats, generates camera shot compositions, auditions voices for table reads, evaluates narrative pacing via Blake Snyder’s 15-beat dramaturgy, and compiles full-motion animatics and print-ready graphic novels.
 
 ---
 
@@ -91,7 +91,7 @@ CineMatrix organizes your creative pre-production into 9 specialized workspaces:
 - **Animatic Generation**: Render browser-universal H.264 `.mp4` 24 FPS video animatics with synchronized procedural cinematic score audio.
 
 #### Studio 4: Cast & Character Consistency Vault
-- Avoid "face-drifting" in AI images. CineMatrix locks character visual traits (hair, eyes, age, costume, facial structure) across all subsequent storyboard panels.
+- Store character visual traits (hair, eyes, age, costume, facial structure) and compiled prompts injected into storyboard generation. (Turnaround images are stored in the Look-Book PDF; image-reference conditioning arrives in Phase 2 for supporting providers.)
 
 #### Studio 5: Virtual Table Read Studio
 - Assign distinct voice actors to every character in your script. Audition dialogue beats before stepping onto set or pitching to financiers.
@@ -160,7 +160,7 @@ When your visual pre-production is complete, export high-prestige assets directl
 ## 6. Privacy, Security & Sovereign Data Guarantee
 
 Under Kirk LaSalle’s Permanent Active Directives:
-- **Zero Cloud Leakage**: Your unproduced screenplays, concepts, and dialogue remain strictly on your local computer (`backend/database/storyboard.db`).
+- **Local-First Storage**: Your unproduced screenplays, concepts, and dialogue are stored locally in `backend/database/storyboard.db`. Text and audio leave your machine only when you explicitly configure a cloud AI/TTS provider (OpenAI, Anthropic, Google, Groq, OpenRouter, or ElevenLabs) or opt in to cloud image fallback.
 - **Offline Capable**: Connect to local Ollama models (Llama 3, Mistral) for 100% offline generation without sending a single byte over the Internet.
 - **100% Creator IP Ownership**: You retain full, unencumbered intellectual property rights over all generated storyboards, animatics, and graphic novels.
 

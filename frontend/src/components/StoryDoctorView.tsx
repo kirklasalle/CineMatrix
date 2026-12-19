@@ -40,7 +40,7 @@ interface Coverage {
     cast_size: number;
     average_intensity: number;
     pacing_grade: string;
-    pacing_score?: number;
+    pacing_score?: number | null;
     act_distribution: {
         act_1: number;
         act_2a: number;
@@ -79,29 +79,6 @@ export const StoryDoctorView: React.FC<StoryDoctorViewProps> = ({ projectId, onJ
     ]);
     const [inputMessage, setInputMessage] = useState('');
     const [sendingChat, setSendingChat] = useState(false);
-    const [applyingRewriteIdx, setApplyingRewriteIdx] = useState<number | null>(null);
-    const [rewriteNotice, setRewriteNotice] = useState<string | null>(null);
-
-    const handleApplyRewrite = async (text: string, idx: number) => {
-        if (!projectId || !selectedBeat) return;
-        setApplyingRewriteIdx(idx);
-        try {
-            const resp = await apiFetch(`/projects/${projectId}/scenes/${selectedBeat.matched_scene_number}/apply-rewrite`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ rewritten_content: text }),
-            });
-            if (resp.ok) {
-                const data = await resp.json();
-                setRewriteNotice(`Saved rewrite to Scene ${data.scene_number} (Script v${data.script_version})`);
-                setTimeout(() => setRewriteNotice(null), 4000);
-            }
-        } catch (e) {
-            console.error('Apply rewrite failed', e);
-        } finally {
-            setApplyingRewriteIdx(null);
-        }
-    };
 
     useEffect(() => {
         if (!projectId) {
@@ -457,13 +434,6 @@ export const StoryDoctorView: React.FC<StoryDoctorViewProps> = ({ projectId, onJ
                             </div>
                         )}
 
-                        {rewriteNotice && (
-                            <div className="px-4 py-2 bg-emerald-500/15 border-b border-emerald-500/25 text-[11px] font-bold text-emerald-300 flex items-center gap-1.5">
-                                <CheckCircle2 className="w-3.5 h-3.5" />
-                                <span>{rewriteNotice}</span>
-                            </div>
-                        )}
-
                         <div className="flex-1 p-4 space-y-3 overflow-y-auto max-h-[380px]">
                             {chatMessages.map((msg, idx) => (
                                 <div
@@ -482,16 +452,6 @@ export const StoryDoctorView: React.FC<StoryDoctorViewProps> = ({ projectId, onJ
                                         <span className="text-[9px] text-slate-600">
                                             {msg.role === 'user' ? 'Writer' : 'Oscar Story Doctor'}
                                         </span>
-                                        {msg.role === 'assistant' && idx > 0 && selectedBeat && (
-                                            <button
-                                                type="button"
-                                                onClick={() => handleApplyRewrite(msg.text, idx)}
-                                                disabled={applyingRewriteIdx === idx}
-                                                className="text-[9px] font-bold text-emerald-400 hover:text-emerald-300 disabled:opacity-40"
-                                            >
-                                                {applyingRewriteIdx === idx ? 'Saving...' : `Apply to Scene ${selectedBeat.matched_scene_number}`}
-                                            </button>
-                                        )}
                                     </div>
                                 </div>
                             ))}

@@ -9,11 +9,17 @@ Tests for the 2026-12-18 Production Pipeline & Security Hardening Roadmap:
 """
 import io
 import json
+import subprocess
+import tempfile
 import zipfile
+from pathlib import Path
 
+import imageio_ffmpeg
 from fastapi.testclient import TestClient
 
-from main import app
+import main
+from main import app, serialize_scenes_to_fountain
+from script_parser import ScriptParser
 from security_utils import wrap_untrusted_xml
 from story_doctor import StoryDoctor
 from video_engine import VideoEngine
@@ -165,16 +171,138 @@ def test_nov03_character_turnaround_and_lookbook_embedding():
         assert lb_resp.content.startswith(b"%PDF")
 
 
-def test_story_doctor_apply_rewrite_versions_script():
+def test_story_doctor_apply_rewrite_versions_script_and_revert(monkeypatch):
     pid = _create_example_project("spectrum", "25_micro_scene_1min.fountain")
+    # Fetch base version
+    vers = client.get(f"/projects/{pid}/scripts/versions").json()
+    assert len(vers) >= 1
+    base_v = vers[0]["version"]
+
+    # Proposal with no persisted provider returns 409
+    monkeypatch.setattr(main, "_get_persisted_provider_config", lambda db: None)
+    no_prov = client.post(
+        f"/projects/{pid}/scenes/1/rewrite-proposal",
+        json={"instruction": "Tighten the ending."},
+    )
+    assert no_prov.status_code == 409
+
+    # Proposal with stub provider returns clean proposed scene body (no heading/fences)
+    class _Cfg:
+        type = "local"
+    class _StubProvider:
+        async def generate_text(self, prompt, system_prompt=""):
+            return "```fountain\nShe grips the silver key.\n\nELENA\nNot tonight.\n```"
+
+    monkeypatch.setattr(main, "_get_persisted_provider_config", lambda db: _Cfg())
+    monkeypatch.setattr(main, "get_provider", lambda cfg: _StubProvider())
+    prop_resp = client.post(
+        f"/projects/{pid}/scenes/1/rewrite-proposal",
+        json={"instruction": "Tighten the ending.", "beat_id": "opening_image"},
+    )
+    assert prop_resp.status_code == 200, prop_resp.text
+    prop = prop_resp.json()
+    assert prop["proposed"].startswith("She grips the silver key.")
+    assert "```" not in prop["proposed"]
+    assert prop["base_script_version"] == base_v
+
+    # Oversize rewrite -> 413
+    big_resp = client.post(
+        f"/projects/{pid}/scenes/1/apply-rewrite",
+        json={"rewritten_content": "X" * 50_001, "base_script_version": base_v},
+    )
+    assert big_resp.status_code == 413
+
+    # Stale base version -> 409
+    stale_resp = client.post(
+        f"/projects/{pid}/scenes/1/apply-rewrite",
+        json={"rewritten_content": "New text.", "base_script_version": base_v + 99},
+    )
+    assert stale_resp.status_code == 409
+
+    # Valid apply -> versioned fountain snapshot + frames_stale flag
     rw_resp = client.post(
         f"/projects/{pid}/scenes/1/apply-rewrite",
-        json={"rewritten_content": "She pauses at the threshold, gripping the silver key.\n\nELENA\nNot tonight."},
+        json={"rewritten_content": prop["proposed"], "base_script_version": base_v},
     )
     assert rw_resp.status_code == 200, rw_resp.text
     data = rw_resp.json()
     assert data["status"] == "success"
-    assert data["script_version"] >= 2
+    assert data["script_version"] == base_v + 1
+    assert data["frames_stale"] is True
+
+    # Revert to original version restores content as a new version
+    rev_resp = client.post(f"/projects/{pid}/scripts/{base_v}/revert")
+    assert rev_resp.status_code == 200, rev_resp.text
+    rev = rev_resp.json()
+    assert rev["script_version"] == base_v + 2
+    assert rev["scene_count"] >= 1
+
+
+def test_fountain_round_trip_preserves_scenes_and_headings():
+    sample = Path("docs/examples/engines/10_story_doctor_15_beats.fountain").read_text(encoding="utf-8")
+    parsed_1 = ScriptParser.parse(sample, format_hint="fountain")
+    serialized = serialize_scenes_to_fountain(parsed_1)
+    parsed_2 = ScriptParser.parse(serialized, format_hint="fountain")
+    assert len(parsed_2) == len(parsed_1)
+    assert [s["heading"] for s in parsed_2] == [s["heading"] for s in parsed_1]
+
+
+def test_crit02_long_scored_master_reel_not_truncated():
+    # 22 scenes × 3s + 2s title = 68s (> 60s old truncation limit)
+    frames = [
+        {"scene_number": i, "heading": f"INT. SET {i} - DAY", "shot_type": "WIDE", "image_path": None, "motion_preset": "dolly_in"}
+        for i in range(1, 23)
+    ]
+    mp4_bytes = VideoEngine.compile_master_reel(
+        "Long Feature Reel", frames, fps=6, width=320, height=180, score_preset="cinematic_epic"
+    )
+    with tempfile.NamedTemporaryFile(suffix=".mp4", delete=False) as tf:
+        tf.write(mp4_bytes)
+        tmp_path = tf.name
+    try:
+        _, secs = imageio_ffmpeg.count_frames_and_secs(tmp_path)
+        assert secs >= 66.0, f"Expected >= 66s reel, got {secs:.2f}s"
+        probe = subprocess.run(
+            [imageio_ffmpeg.get_ffmpeg_exe(), "-i", tmp_path],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            check=False,
+        )
+        assert b"Audio: aac" in (probe.stderr or b"")
+    finally:
+        Path(tmp_path).unlink(missing_ok=True)
+
+
+def test_crit03_streaming_kb_distillation_receives_scenes_and_frames(monkeypatch):
+    pid = _create_example_project("spectrum", "25_micro_scene_1min.fountain")
+    recorded = {}
+
+    class _StubProvider:
+        async def generate_text(self, prompt, system_prompt=""):
+            return json.dumps({
+                "description": "Wide shot of Elena.",
+                "intensity_score": 7,
+                "intensity_type": "Action Peak",
+                "moment_summary": "Tension rises.",
+                "shot_type": "Wide Shot",
+                "camera_movement": "Dolly In",
+                "lens": "35mm",
+                "lighting": "Low-key",
+            })
+
+    async def _fake_distill(*, provider, scenes, frames, genre, script_title="Untitled"):
+        recorded["scenes"] = scenes
+        recorded["frames"] = frames
+        return 1
+
+    monkeypatch.setattr(main, "get_provider", lambda cfg: _StubProvider())
+    monkeypatch.setattr(main.knowledge_base, "distill_insights_from_analysis", _fake_distill)
+
+    resp = client.post(f"/projects/{pid}/generate-stream", json={"type": "local", "api_key": ""})
+    assert resp.status_code == 200
+    assert "complete" in resp.text
+    assert recorded.get("scenes"), "distill_insights_from_analysis did not receive scenes"
+    assert recorded.get("frames"), "distill_insights_from_analysis did not receive frames"
 
 
 def test_nov01_nov05_media_adapters_registry():
@@ -182,5 +310,7 @@ def test_nov01_nov05_media_adapters_registry():
     assert resp.status_code == 200
     data = resp.json()
     assert data["active_default"] == "local_h264_ken_burns"
-    assert any(t["id"] == "google_veo" for t in data["tiers"])
+    veo = next(t for t in data["tiers"] if t["id"] == "google_veo")
+    assert veo["ready"] is False
+    assert veo["status"] == "registry_only"
     assert "elevenlabs_tts" in data["audio_adapters"]

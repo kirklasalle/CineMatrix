@@ -53,7 +53,8 @@ export async function getSessionToken(): Promise<string | null> {
 
 /**
  * Wrapper around `fetch` that automatically attaches `X-CineMatrix-Token`
- * on state-mutating requests (POST, PUT, PATCH, DELETE).
+ * on state-mutating requests (POST, PUT, PATCH, DELETE) and refreshes the token
+ * once on HTTP 403 (e.g. after a backend restart, CRIT-04).
  */
 export async function apiFetch(input: string, init: RequestInit = {}): Promise<Response> {
     const url = input.startsWith('http://') || input.startsWith('https://')
@@ -61,14 +62,32 @@ export async function apiFetch(input: string, init: RequestInit = {}): Promise<R
         : `${API_BASE}${input.startsWith('/') ? input : `/${input}`}`;
 
     const method = (init.method || 'GET').toUpperCase();
-    const headers = new Headers(init.headers || {});
+    const isMutating = method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS';
 
-    if (method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS') {
-        const token = await getSessionToken();
-        if (token && !headers.has('X-CineMatrix-Token')) {
-            headers.set('X-CineMatrix-Token', token);
+    const sendOnce = async (): Promise<{ resp: Response; sentToken: boolean }> => {
+        const headers = new Headers(init.headers || {});
+        let sentToken = false;
+        if (isMutating) {
+            const token = await getSessionToken();
+            if (token && !headers.has('X-CineMatrix-Token')) {
+                headers.set('X-CineMatrix-Token', token);
+                sentToken = true;
+            }
+        }
+        const resp = await fetch(url, { ...init, headers });
+        return { resp, sentToken };
+    };
+
+    const first = await sendOnce();
+    if (first.resp.status === 403 && first.sentToken) {
+        // Backend likely restarted with a fresh session control token — refresh & retry once.
+        _sessionToken = null;
+        const fresh = await getSessionToken();
+        if (fresh) {
+            const retryHeaders = new Headers(init.headers || {});
+            retryHeaders.set('X-CineMatrix-Token', fresh);
+            return fetch(url, { ...init, headers: retryHeaders });
         }
     }
-
-    return fetch(url, { ...init, headers });
+    return first.resp;
 }

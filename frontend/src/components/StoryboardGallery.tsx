@@ -125,9 +125,11 @@ export const StoryboardGallery: React.FC<StoryboardGalleryProps> = ({ projectId,
                 }
             }
         } catch (e) {
-            console.warn("Checking existing project frames, fallback to streaming generation", e);
+            console.warn("Checking existing project frames failed", e);
         }
-        handleGenerate();
+        // CRIT-06: Never auto-trigger paid LLM/image generation on navigation.
+        setFrames([]);
+        setStatus('idle');
     };
 
     const handleBatchGenerateImages = async () => {
@@ -777,6 +779,27 @@ export const StoryboardGallery: React.FC<StoryboardGalleryProps> = ({ projectId,
                             Focused: Scene {focusSceneNumber}
                         </span>
                     )}
+                </div>
+            )}
+
+            {/* Explicit Empty State (CRIT-06 — never auto-spend credits) */}
+            {status === 'idle' && frames.length === 0 && (
+                <div className="py-20 text-center space-y-4 rounded-3xl border border-dashed border-white/10 bg-slate-900/20">
+                    <Wand2 className="w-12 h-12 text-indigo-400/70 mx-auto" />
+                    <div className="space-y-1">
+                        <h3 className="text-xl font-bold text-white">No storyboard frames yet</h3>
+                        <p className="text-sm text-slate-400 max-w-md mx-auto">
+                            Analysis only starts when you ask for it, so navigating here will never spend API credits unexpectedly.
+                        </p>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={handleGenerate}
+                        className="bg-indigo-600 hover:bg-indigo-700 text-white px-6 py-3 rounded-2xl text-sm font-bold transition-all inline-flex items-center gap-2"
+                    >
+                        <Wand2 className="w-4 h-4" />
+                        <span>Analyze script</span>
+                    </button>
                 </div>
             )}
 
