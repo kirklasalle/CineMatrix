@@ -1,5 +1,5 @@
 from abc import ABC, abstractmethod
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Any, Optional, Tuple
 
 
 class ImageGenerationError(Exception):
@@ -18,6 +18,17 @@ class BaseProvider(ABC):
     async def generate_image(self, prompt: str, aspect_ratio: str = "16:9") -> str:
         """Returns the URL or Base64 of the generated image."""
         pass
+
+    def supports_image_references(self) -> bool:
+        return False
+
+    async def generate_image_with_references(
+        self,
+        prompt: str,
+        reference_images: List[Tuple[bytes, str]],
+        aspect_ratio: str = "16:9",
+    ) -> Any:
+        raise NotImplementedError(f"{self.get_name()} does not support image-conditioned generation")
 
     @abstractmethod
     async def verify_connection(self) -> bool:

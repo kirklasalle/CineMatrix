@@ -103,7 +103,7 @@ Derived from the [October 2026 audit](./AUDIT_2026-10-14.md). These phases take 
 - Single-sourced the API version across OpenAPI, `/health`, `/`, and `package.json`.
 - Added 13 regression tests (suite: 104 → 117).
 
-### ✅ Phase 11: Security Hardening — **COMPLETE (2026-11-25)**
+### ✅ Phase 11: Security Hardening — **COMPLETE (2026-12-19)**
 - **Fail-closed encryption (`SEC-07`)**: 600,000-iteration PBKDF2-HMAC-SHA256 (`enc:v2:`) with per-install random keyfile (`.cinematrix.key`) when `STORYBOARD_SECRET_KEY` is unset, fail-closed `encrypt_api_key()`, and transparent migration decryption for legacy `enc:` tokens.
 - **Credential & trust-boundary isolation (`SEC-01`–`SEC-06`, `SEC-09`, `SEC-12`, `SEC-13`)**: Blocked `base_url` persisted-key exfiltration, cross-provider key reuse/leakage, animatic path-traversal writes, SSRF, clipboard key leaks, unconditional Pollinations.ai cloud fallbacks, CSV/header injection, and tautological governance hash checks; enforced loopback-only binds and explicit frontend CORS origins.
 - **Upload & XML hardening (`SEC-08`)**: Enforced ZIP entry/size decompression budgets, rejected XML `DOCTYPE`/`ENTITY`, and clamped audio/video duration inputs.
@@ -111,10 +111,10 @@ Derived from the [October 2026 audit](./AUDIT_2026-10-14.md). These phases take 
 - **Sanitised error envelope**: Global handler returns correlation `error_id` with stack traces written to local logs only.
 - **Negative-path regression suite**: Added `backend/tests/test_audit_remediation.py` locking in all security & correctness fixes.
 
-### ⚙️ Phase 12: Reliability & Performance — *in progress (core items landed 2026-11-25)*
+### ⚙️ Phase 12: Reliability & Performance — *in progress (core items landed 2026-12-19)*
 - ✅ **Moved blocking work off the event loop**: PDF/DOCX/CBZ/EPUB parsing, ReportLab exports, OpenCV animatics, and NumPy-vectorized WAV synthesis now run off-loop via `asyncio.to_thread()`; `GoogleProvider` uses async SDK / thread offloading; SQLite WAL + `foreign_keys=ON` enabled.
 - ✅ **Core workflow repairs**: Preserved dialogue cues through parsers, fixed `gpt-image-1` OpenAI calls, embedded artwork in `.cbz` and Graphic Novel Print PDF, fixed transactional script versioning and batch master-reel compilation without temp file leaks, and removed dead `chromadb` / orphaned modules.
-- ⬜ **Resumable batch generation**: Persistent job IDs, progress polling, and cancellation for large multi-scene renders.
+- ✅ **Resumable batch generation**: SQLite-persisted frame IDs/options/checkpoints, atomic frame-result/checkpoint commits, startup recovery, retry of incomplete failures, progress polling, SSE, and cooperative cancellation.
 - ⬜ **Query efficiency**: Eliminate N+1 count queries on `GET /projects`.
 
 ### 🎨 Phase 13: Frontend Quality — *target v3.6.0*

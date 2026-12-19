@@ -140,11 +140,17 @@ def test_crit01_master_reel_compiles_with_score_audio():
     assert b"ftyp" in mp4_bytes[:64]
 
 
-def test_arch01_background_job_queue_lifecycle():
+def test_arch01_background_job_queue_lifecycle(monkeypatch):
+    monkeypatch.setattr(main.production_job_service, "_schedule", lambda _job_id: None)
     pid = _create_example_project("spectrum", "25_micro_scene_1min.fountain")
     start_resp = client.post(f"/projects/{pid}/jobs", json={"job_type": "batch_images", "force": False})
     assert start_resp.status_code == 200, start_resp.text
     job_id = start_resp.json()["id"]
+    saved_job = main.job_queue.get_job_state(job_id)
+    assert saved_job["input_data"]["frame_ids"]
+    assert saved_job["input_data"]["force"] is False
+    assert saved_job["input_data"]["storyboard_style"]
+    assert "api_key" not in saved_job["input_data"]
 
     status_resp = client.get(f"/jobs/{job_id}")
     assert status_resp.status_code == 200

@@ -69,6 +69,15 @@ def test_sec05_knowledge_learn_enforces_provenance_and_confidence_cap():
     assert data["confidence"] <= 0.7
 
 
+def test_sec05_knowledge_learn_rejects_malformed_or_nonfinite_confidence():
+    for confidence in ("not-a-number", "NaN", "Infinity"):
+        resp = client.post(
+            "/knowledge/learn",
+            json={"title": "Invalid confidence", "content": "Lesson", "confidence": confidence},
+        )
+        assert resp.status_code == 400
+
+
 def test_sec04_story_doctor_chat_rejects_oversize_message():
     resp = client.post(
         "/projects/any-id/analysis/story-doctor/chat",

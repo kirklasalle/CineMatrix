@@ -210,6 +210,14 @@ def _count_keyword_hits(keywords: List[str], text_lower: str) -> int:
     return sum(1 for kw in keywords if re.search(rf"\b{re.escape(kw.lower())}\b", text_lower))
 
 
+_ACT_PHASES = {
+    "act_1": "Act I: Setup & Catalyst",
+    "act_2a": "Act IIA: Rising Action",
+    "act_2b": "Act IIB: Complications & Crisis",
+    "act_3": "Act III: Climax & Resolution",
+}
+
+
 def _act_for_progress(progress_pct: float) -> str:
     if progress_pct <= 25.0:
         return "act_1"
@@ -218,6 +226,11 @@ def _act_for_progress(progress_pct: float) -> str:
     if progress_pct <= 75.0:
         return "act_2b"
     return "act_3"
+
+
+def _act_for_scene(scene_index: int, total_scenes: int) -> str:
+    progress_pct = (scene_index / max(1, total_scenes - 1)) * 100.0
+    return _act_for_progress(progress_pct)
 
 
 class StoryDoctor:
@@ -345,11 +358,13 @@ class StoryDoctor:
                 "image_path": frame_info.get("image", ""),
             })
 
-        # Calculate Act Distribution
-        act_1_count = sum(1 for i in range(total_scenes) if (i / total_scenes) < 0.25)
-        act_2a_count = sum(1 for i in range(total_scenes) if 0.25 <= (i / total_scenes) < 0.50)
-        act_2b_count = sum(1 for i in range(total_scenes) if 0.50 <= (i / total_scenes) < 0.75)
-        act_3_count = sum(1 for i in range(total_scenes) if (i / total_scenes) >= 0.75)
+        act_distribution = {"act_1": 0, "act_2a": 0, "act_2b": 0, "act_3": 0}
+        for scene_index in range(total_scenes):
+            act_distribution[_act_for_scene(scene_index, total_scenes)] += 1
+        act_1_count = act_distribution["act_1"]
+        act_2a_count = act_distribution["act_2a"]
+        act_2b_count = act_distribution["act_2b"]
+        act_3_count = act_distribution["act_3"]
 
         # Compute real structural pacing diagnostics & grade
         scores = [
@@ -421,12 +436,7 @@ class StoryDoctor:
         return {
             "total_scenes": total_scenes,
             "beats": annotated_beats,
-            "act_distribution": {
-                "act_1": act_1_count,
-                "act_2a": act_2a_count,
-                "act_2b": act_2b_count,
-                "act_3": act_3_count,
-            },
+            "act_distribution": act_distribution,
             "pacing_grade": pacing_grade,
             "pacing_score": pacing_score,
             "intensity_std_dev": round(std_dev, 2),
@@ -457,23 +467,15 @@ class StoryDoctor:
             scene_num = s.get("scene_number", idx + 1)
             raw_score = frame_score_map.get(scene_num, 5.0)
             progress_pct = round((idx / max(1, total_scenes - 1)) * 100.0, 1)
-
-            if progress_pct <= 25:
-                phase = "Act I: Setup & Catalyst"
-            elif progress_pct <= 50:
-                phase = "Act IIA: Rising Action"
-            elif progress_pct <= 75:
-                phase = "Act IIB: Complications & Crisis"
-            else:
-                phase = "Act III: Climax & Resolution"
+            act_key = _act_for_scene(idx, total_scenes)
 
             curve.append({
                 "scene_number": scene_num,
                 "heading": s.get("heading", f"SCENE {scene_num}"),
                 "progress_pct": progress_pct,
-                "act_key": _act_for_progress(progress_pct),
+                "act_key": act_key,
                 "tension_score": raw_score,
-                "phase": phase,
+                "phase": _ACT_PHASES[act_key],
             })
 
         return curve

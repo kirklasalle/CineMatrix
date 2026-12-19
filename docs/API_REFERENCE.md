@@ -1,12 +1,12 @@
 # REST API Reference — CineMatrix Studio
 
 **Base URL:** `http://127.0.0.1:8000`
-**API version:** 3.3.0 (single-sourced from `APP_VERSION` in `backend/main.py`)
+**API version:** 3.4.0 (single-sourced from `APP_VERSION` in `backend/main.py`)
 **Standard:** OpenAPI 3.0 / FastAPI
 **Interactive Swagger Docs:** `http://127.0.0.1:8000/docs`
-**Last verified against source:** 2026-10-14 — **60 routes**
+**Last verified against source:** 2026-12-19 — **74 REST endpoints**
 
-> ⚠️ **Security note.** The API has no authentication and is intended for loopback use only. CORS is restricted to `localhost` / `127.0.0.1` origins. `POST /system/shutdown` terminates the process for any caller that can reach it. Never bind CineMatrix to a non-loopback interface. See [STATUS.md](./STATUS.md) §5.
+> ⚠️ **Security note.** CineMatrix is a single-user local app without multi-user authentication and is intended for loopback use only. Browser-origin mutating requests require the current per-process session token; Host headers are validated and CORS is restricted to explicit local origins. `POST /system/shutdown` terminates the process for any caller that can reach it. Never bind CineMatrix to a non-loopback interface. See [SECURITY.md](../SECURITY.md).
 
 ---
 
@@ -59,6 +59,12 @@ Path components are validated for containment within the examples directory; tra
 | `POST` | `/projects/{project_id}/generate-stream` | Server-Sent Events stream of generation progress and frames. |
 | `POST` | `/frames/{frame_id}/generate-image` | Generate or regenerate the image for one frame. |
 | `POST` | `/projects/{project_id}/generate-all-images` | Batch render images for every frame in a project. |
+| `POST` | `/projects/{project_id}/jobs` | Start a persisted `batch_images` or `batch_animatics` job. Body accepts `job_type`, `force`, and `score_preset`. |
+| `GET` | `/jobs/{job_id}` | Poll durable job status, item counts, progress, and results. |
+| `POST` | `/jobs/{job_id}/cancel` | Request cooperative cancellation of queued or running work. |
+| `GET` | `/jobs/{job_id}/events` | Stream job status and progress as Server-Sent Events until a terminal state. |
+
+Production jobs persist frame IDs, options, and completion checkpoints. Queued or interrupted jobs resume on application startup; completed frames are skipped, failed frames are retried, and legacy jobs without saved inputs are marked failed with an explanatory error.
 
 ---
 
@@ -92,6 +98,7 @@ Path components are validated for containment within the examples directory; tra
 | `GET` | `/characters/library/stats` | Character library statistics. |
 | `GET` | `/characters/library/taxonomy` | Full character taxonomy (roles x archetypes x tiers x genres). |
 | `GET` | `/projects/{project_id}/characters` | Characters profiled for a project. |
+| `POST` | `/projects/{project_id}/characters/{character_id}/generate-turnaround` | Generate and persist a character turnaround/reference sheet. |
 | `PATCH` | `/projects/{project_id}/characters/{character_id}` | Update voice assignment or visual-consistency prompt. |
 | `POST` | `/characters/audition` | Generate a live voice audition sample / character profile. |
 | `GET` | `/projects/{project_id}/readthrough/cast` | Cast list with assigned TTS voices. |
@@ -179,3 +186,8 @@ Supported providers: **OpenAI**, **Anthropic**, **Google GenAI**, **Groq**, **Op
 | `500` | Unhandled server error. |
 
 > **Error envelope.** The global unhandled exception handler returns a sanitized JSON payload (`{"detail": "Internal server error (ref: <error_id>)", "error_id": "<error_id>"}`) and writes full stack traces strictly to local logs.
+
+## Security and Image-Reference Behavior
+
+- Browser-origin mutations use the per-process token from `GET /system/session-token` in the `X-CineMatrix-Token` header. The frontend `apiFetch` helper refreshes a stale token once after a `403`.
+- Frame generation passes embedded PNG/JPEG/WebP character references to image-conditioned providers (currently OpenAI `gpt-image-1`). Text-only providers and unsupported reference formats use the character's visual prompt instead; the generation response reports whether references were used and why a fallback occurred.

@@ -1,4 +1,4 @@
-from typing import Optional, List, Dict, Any, Union
+from typing import Optional, List, Dict, Any, Union, AsyncIterator
 from fastapi import FastAPI, UploadFile, File, BackgroundTasks, HTTPException, Request # type: ignore
 from fastapi.responses import FileResponse, JSONResponse # type: ignore
 from fastapi.middleware.cors import CORSMiddleware # type: ignore
@@ -16,6 +16,7 @@ from providers.open_router_provider import OpenRouterProvider # type: ignore
 from providers.groq_provider import GroqProvider # type: ignore
 from providers.media_adapters import ElevenLabsTTSAdapter, Tier2VideoAdapter  # type: ignore
 import job_queue  # type: ignore
+from production_job_service import ProductionJobService  # type: ignore
 from logging_config import configure_logging  # type: ignore
 from governance import GovernanceEngine  # type: ignore
 from knowledge_base import CinematicKnowledgeBase  # type: ignore
@@ -24,10 +25,12 @@ from crypto_utils import encrypt_api_key, decrypt_api_key  # type: ignore
 from character_library import CharacterLibrary  # type: ignore
 import asyncio
 import base64
+from contextlib import asynccontextmanager
 import datetime
 import io
 import json
 import logging
+import math
 import os
 import re
 import secrets
@@ -46,6 +49,7 @@ from security_utils import (  # type: ignore
     is_safe_persisted_key_target,
     sanitize_csv_cell,
     sanitize_filename_slug,
+    stable_seed,
     validate_loopback_url,
     wrap_untrusted_xml,
 )
@@ -107,6 +111,14 @@ knowledge_base = CinematicKnowledgeBase(SessionLocal)
 # ── Character Library (Growing Archetype Database) ────────────────────────────
 character_library = CharacterLibrary(SessionLocal)
 
+@asynccontextmanager
+async def _app_lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    resumed = await production_job_service.resume_interrupted_jobs()
+    if resumed:
+        logger.info("JOB: Resuming %s interrupted production job(s)", resumed)
+    yield
+
+
 app = FastAPI(
     title="CineMatrix Studio API",
     description=(
@@ -115,6 +127,7 @@ app = FastAPI(
         "Author: Kirk LaSalle."
     ),
     version=APP_VERSION,
+    lifespan=_app_lifespan,
 )
 
 STATIC_DIR = os.environ.get("CINEMATRIX_STATIC_DIR") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
@@ -314,7 +327,9 @@ async def teach_knowledge(entry: dict):
     try:
         raw_conf = float(entry.get("confidence", 0.7))
     except (TypeError, ValueError):
-        raw_conf = 0.7
+        raise HTTPException(status_code=400, detail="confidence must be a finite number")
+    if not math.isfinite(raw_conf):
+        raise HTTPException(status_code=400, detail="confidence must be a finite number")
     safe_conf = max(0.0, min(0.7, raw_conf))
     entry_id = knowledge_base.learn(
         knowledge_type=entry.get("type", "cinematography"),
@@ -394,19 +409,33 @@ async def generate_character_turnaround(project_id: str, char_id: str, request: 
             "wardrobe": char.wardrobe or "",
         })
 
+        reference_images_used = 0
+        reference_image_fallback_reason = None
         try:
             res = await engine.generate_visual(
                 frame_description=turnaround_prompt,
                 genre="drama",
                 storyboard_style=saved_style,
-                character_profiles=[{"name": char.name, "visual_prompt": char.visual_prompt or turnaround_prompt}],
+                character_profiles=[{
+                    "name": char.name,
+                    "visual_prompt": char.visual_prompt or turnaround_prompt,
+                    "reference_image": char.turnaround_image or char.reference_image,
+                }],
             )
             image_url = res.get("image_url")
             model_used = res.get("model_used", "local")
+            reference_images_used = res.get("reference_images_used", 0)
+            reference_image_fallback_reason = res.get("reference_image_fallback_reason")
         except Exception:
-            fb = engine.fallback_visual(turnaround_prompt, label=f"{char.name} — 4-Angle Turnaround", seed=abs(hash(char.id)) % 997)
+            fb = engine.fallback_visual(
+                turnaround_prompt,
+                label=f"{char.name} — 4-Angle Turnaround",
+                seed=stable_seed(char.id),
+            )
             image_url = fb["image_url"]
             model_used = fb.get("model_used", "local_placeholder")
+            if char.turnaround_image or char.reference_image:
+                reference_image_fallback_reason = "generation failed; fallback image used without reference conditioning"
 
         char.turnaround_image = image_url
         char.reference_image = image_url
@@ -419,6 +448,8 @@ async def generate_character_turnaround(project_id: str, char_id: str, request: 
             "turnaround_image": image_url,
             "model_used": model_used,
             "prompt": turnaround_prompt,
+            "reference_images_used": reference_images_used,
+            "reference_image_fallback_reason": reference_image_fallback_reason,
         }
     finally:
         db.close()
@@ -717,7 +748,7 @@ async def get_elevenlabs_voices():
 @app.post("/projects/{project_id}/jobs")
 async def start_production_job(project_id: str, request: Request, body: dict):
     """
-    Launch a resumable, cancelable background production job (`batch_images` or `batch_animatics`) (ARCH-01).
+    Start a resumable production job (`batch_images` or `batch_animatics`) (ARCH-01).
     """
     _verify_session_token(request)
     job_type = (body.get("job_type") or "").strip()
@@ -728,149 +759,12 @@ async def start_production_job(project_id: str, request: Request, body: dict):
     score_preset = body.get("score_preset", "cinematic_epic")
     if score_preset and score_preset not in SCORE_PRESETS:
         score_preset = "cinematic_epic"
-
-    db = SessionLocal()
-    try:
-        project = db.query(Project).filter(Project.id == project_id).first()
-        if not project:
-            raise HTTPException(status_code=404, detail="Project not found")
-        frames = (
-            db.query(StoryboardFrame)
-            .filter(StoryboardFrame.project_id == project_id)
-            .order_by(StoryboardFrame.scene_number.asc())
-            .limit(MAX_BATCH_FRAMES)
-            .all()
-        )
-        if not frames:
-            raise HTTPException(status_code=404, detail="No storyboard frames found for this project.")
-        total = len(frames)
-        proj_name = project.name or "Storyboard Project"
-    finally:
-        db.close()
-
-    job = job_queue.create_job(project_id, job_type, total)
-    job_id = job["id"]
-
-    async def _run_job():
-        async with _BATCH_RENDER_SEMAPHORE:
-            job_queue.update_job(job_id, status="running", current_label="Starting...")
-            jdb = SessionLocal()
-            try:
-                jframes = (
-                    jdb.query(StoryboardFrame)
-                    .filter(StoryboardFrame.project_id == project_id)
-                    .order_by(StoryboardFrame.scene_number.asc())
-                    .limit(MAX_BATCH_FRAMES)
-                    .all()
-                )
-                completed = 0
-                failed = 0
-
-                if job_type == "batch_images":
-                    saved_config = _get_persisted_provider_config(jdb)
-                    allow_cloud = cloud_fallback_enabled(saved_config)
-                    provider = get_provider(saved_config) if saved_config else get_provider(ProviderConfig(type="local", api_key=""))
-                    engine = StoryboardEngine(provider, knowledge_base=knowledge_base, allow_cloud_fallback=allow_cloud)
-                    saved_style = saved_config.storyboard_style if saved_config else "oscar_prestige"
-                    chars = jdb.query(Character).filter(Character.project_id == project_id).all()
-                    char_profiles = [
-                        {"name": c.name, "visual_prompt": c.visual_prompt or f"{c.name}, {c.description or ''}"}
-                        for c in chars
-                    ]
-                    for frame in jframes:
-                        if job_queue.is_cancelled(job_id):
-                            return
-                        job_queue.update_job(job_id, completed_items=completed, failed_items=failed, current_label=f"Rendering Scene {frame.scene_number}")
-                        if not frame.image_path or force:
-                            try:
-                                res = await engine.generate_visual(
-                                    frame_description=frame.description,
-                                    genre="drama",
-                                    storyboard_style=saved_style,
-                                    character_profiles=char_profiles[:3],
-                                )
-                                frame.image_path = res.get("image_url")
-                            except Exception:
-                                frame.image_path = engine.fallback_visual(
-                                    frame.description or "Cinematic scene",
-                                    label=frame.heading or f"Scene {frame.scene_number}",
-                                    seed=frame.scene_number * 33,
-                                )["image_url"]
-                            jdb.commit()
-                        completed += 1
-                    job_queue.update_job(
-                        job_id,
-                        status="completed",
-                        completed_items=completed,
-                        failed_items=failed,
-                        current_label="All frames rendered",
-                        result={"rendered_count": completed, "total_frames": len(jframes)},
-                    )
-                else:
-                    for frame in jframes:
-                        if job_queue.is_cancelled(job_id):
-                            return
-                        job_queue.update_job(job_id, completed_items=completed, failed_items=failed, current_label=f"Animating Scene {frame.scene_number}")
-                        motion = frame.motion_preset if frame.motion_preset in MOTION_PRESETS else "dolly_in"
-                        duration = clamp_duration(frame.video_duration or 3.5, min_s=0.5, max_s=15.0, default=3.5)
-                        safe_slug = sanitize_filename_slug(frame.id, f"frame-{frame.scene_number}")
-                        filename = f"animatic_{safe_slug}_{motion}.mp4"
-                        try:
-                            await asyncio.to_thread(
-                                VideoEngine.generate_frame_animatic,
-                                image_source=frame.image_path,
-                                motion_preset=motion,
-                                duration=duration,
-                                output_filename=filename,
-                            )
-                            frame.video_path = f"/static/videos/{filename}"
-                            frame.video_status = "ready"
-                            completed += 1
-                        except Exception:
-                            frame.video_status = "failed"
-                            failed += 1
-                        jdb.commit()
-
-                    if job_queue.is_cancelled(job_id):
-                        return
-
-                    job_queue.update_job(job_id, completed_items=completed, failed_items=failed, current_label="Compiling H.264 Master Reel")
-                    frame_dicts = [
-                        {
-                            "id": f.id, "scene_number": f.scene_number, "heading": f.heading,
-                            "shot_type": f.shot_type, "description": f.description, "image_path": f.image_path,
-                            "motion_preset": f.motion_preset if f.motion_preset in MOTION_PRESETS else "dolly_in",
-                        }
-                        for f in jframes
-                    ]
-                    reel_bytes = await asyncio.to_thread(
-                        VideoEngine.compile_master_reel,
-                        project_name=proj_name,
-                        frames=frame_dicts,
-                        score_preset=score_preset,
-                    )
-                    reel_file = f"master_reel_{sanitize_filename_slug(project_id, 'project')}.mp4"
-                    reel_path = resolve_video_output_path(reel_file)
-                    await asyncio.to_thread(reel_path.write_bytes, reel_bytes)
-                    job_queue.update_job(
-                        job_id,
-                        status="completed",
-                        completed_items=completed,
-                        failed_items=failed,
-                        current_label="Master Reel Ready",
-                        result={"master_reel_url": f"/static/videos/{reel_file}", "animated_count": completed, "failed_items": failed},
-                    )
-            except asyncio.CancelledError:
-                job_queue.update_job(job_id, status="cancelled", current_label="Cancelled")
-            except Exception as exc:
-                logger.error("JOB %s failed: %s", job_id, exc)
-                job_queue.update_job(job_id, status="failed", error_message=str(exc), current_label="Failed")
-            finally:
-                jdb.close()
-
-    task = asyncio.create_task(_run_job())
-    job_queue.register_task(job_id, task)
-    return job
+    return await production_job_service.start_job(
+        project_id,
+        job_type,
+        force=force,
+        score_preset=score_preset,
+    )
 
 
 @app.get("/jobs/{job_id}")
@@ -898,7 +792,7 @@ async def stream_production_job_events(job_id: str):
     from fastapi.responses import StreamingResponse as _SR
 
     async def _gen():
-        for _ in range(300):
+        while True:
             job = job_queue.get_job(job_id)
             if not job:
                 yield f"data: {json.dumps({'status': 'not_found'})}\n\n"
@@ -2244,6 +2138,28 @@ def get_provider(config: ProviderConfig):
     else:
         raise ValueError(f"Unknown provider type: {config.type}")
 
+
+def _build_production_job_engine(db):
+    saved_config = _get_persisted_provider_config(db)
+    allow_cloud = cloud_fallback_enabled(saved_config)
+    provider = (
+        get_provider(saved_config)
+        if saved_config
+        else get_provider(ProviderConfig(type="local", api_key=""))
+    )
+    style = saved_config.storyboard_style if saved_config else "oscar_prestige"
+    return (
+        StoryboardEngine(provider, knowledge_base=knowledge_base, allow_cloud_fallback=allow_cloud),
+        style or "oscar_prestige",
+    )
+
+
+production_job_service = ProductionJobService(
+    engine_factory=_build_production_job_engine,
+    batch_semaphore=_BATCH_RENDER_SEMAPHORE,
+)
+
+
 @app.get("/providers/image-status")
 async def get_image_status():
     """Returns the current image generation readiness status."""
@@ -3222,6 +3138,7 @@ async def generate_storyboard_stream(project_id: str, config: ProviderConfig):
 
 @app.post("/frames/{frame_id}/generate-image")
 async def generate_frame_image(frame_id: str):
+    relevant_char_profiles = []
     db = SessionLocal()
     try:
         frame = db.query(StoryboardFrame).filter(StoryboardFrame.id == frame_id).first()
@@ -3250,6 +3167,7 @@ async def generate_frame_image(frame_id: str):
                     "visual_prompt": c.visual_prompt or f"{c.name}, {c.description or ''}, signature wardrobe: {c.wardrobe or ''}",
                     "description": c.description,
                     "wardrobe": c.wardrobe,
+                    "reference_image": c.turnaround_image or c.reference_image,
                 })
 
         logger.info(
@@ -3273,7 +3191,9 @@ async def generate_frame_image(frame_id: str):
             "model_used": result.get("model_used", "unknown"),
             "provider": result.get("provider", "unknown"),
             "attempts": result.get("attempts", []),
-            "characters_injected": [c["name"] for c in relevant_char_profiles]
+            "characters_injected": [c["name"] for c in relevant_char_profiles],
+            "reference_images_used": result.get("reference_images_used", 0),
+            "reference_image_fallback_reason": result.get("reference_image_fallback_reason"),
         }
     except HTTPException:
         raise
@@ -3296,6 +3216,12 @@ async def generate_frame_image(frame_id: str):
             "model_used": fb["model_used"],
             "provider": fb["provider"],
             "attempts": [{"model": fb["model_used"], "status": "fallback"}],
+            "reference_images_used": 0,
+            "reference_image_fallback_reason": (
+                "image generation failed; fallback image used without reference conditioning"
+                if any(profile.get("reference_image") for profile in relevant_char_profiles)
+                else None
+            ),
         }
     finally:
         db.close()
@@ -3392,23 +3318,33 @@ async def generate_all_project_images(project_id: str, request: Request, body: O
 
             chars = db.query(Character).filter(Character.project_id == project_id).all()
             char_profiles = [
-                {"name": c.name, "visual_prompt": c.visual_prompt or f"{c.name}, {c.description or ''}"}
+                {
+                    "name": c.name,
+                    "visual_prompt": c.visual_prompt or f"{c.name}, {c.description or ''}",
+                    "reference_image": c.turnaround_image or c.reference_image,
+                    "is_lead": bool(c.is_lead),
+                }
                 for c in chars
             ]
 
             force = (body or {}).get("force", False)
             rendered_count = 0
+            reference_conditioned_frames = 0
+            reference_image_fallbacks = []
 
             for frame in frames:
                 if frame.image_path and not force:
                     continue
 
-                scene_chars = []
                 try:
-                    scene_char_names = set(json.loads(frame.scene_characters or "[]"))
-                    scene_chars = [cp for cp in char_profiles if cp["name"] in scene_char_names]
-                except Exception:
-                    scene_chars = char_profiles[:2]
+                    names = json.loads(frame.scene_characters or "[]")
+                    scene_char_names = set(names) if isinstance(names, list) else set()
+                except (TypeError, json.JSONDecodeError):
+                    logger.warning("Frame %s has invalid scene-character metadata", frame.id)
+                    scene_char_names = set()
+                scene_chars = [cp for cp in char_profiles if cp["name"] in scene_char_names]
+                if not scene_chars:
+                    scene_chars = [cp for cp in char_profiles if cp["is_lead"]] or char_profiles[:2]
 
                 try:
                     res = await engine.generate_visual(
@@ -3418,7 +3354,20 @@ async def generate_all_project_images(project_id: str, request: Request, body: O
                         character_profiles=scene_chars,
                     )
                     frame.image_path = res.get("image_url")
+                    if res.get("reference_images_used", 0):
+                        reference_conditioned_frames += 1
+                    if res.get("reference_image_fallback_reason"):
+                        reference_image_fallbacks.append({
+                            "scene_number": frame.scene_number,
+                            "reason": res["reference_image_fallback_reason"],
+                        })
                 except Exception:
+                    logger.exception("BATCH IMAGES: Failed to generate frame %s", frame.id)
+                    if any(cp.get("reference_image") for cp in scene_chars):
+                        reference_image_fallbacks.append({
+                            "scene_number": frame.scene_number,
+                            "reason": "image generation failed; fallback image used without reference conditioning",
+                        })
                     frame.image_path = engine.fallback_visual(
                         frame.description or "Cinematic scene",
                         label=frame.heading or f"Scene {frame.scene_number}",
@@ -3434,6 +3383,8 @@ async def generate_all_project_images(project_id: str, request: Request, body: O
                 "status": "success",
                 "rendered_count": rendered_count,
                 "total_frames": len(frames),
+                "reference_conditioned_frames": reference_conditioned_frames,
+                "reference_image_fallbacks": reference_image_fallbacks,
                 "frames": [
                     {
                         "id": f.id,

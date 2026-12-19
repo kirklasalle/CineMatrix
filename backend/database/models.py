@@ -193,6 +193,9 @@ class ProductionJob(Base):
     failed_items = Column(Integer, default=0)
     current_label = Column(String, default="")
     result_json = Column(Text, default="{}")
+    input_json = Column(Text, default="{}")
+    completed_item_ids_json = Column(Text, default="[]")
+    failed_item_ids_json = Column(Text, default="[]")
     error_message = Column(Text, default="")
     created_at = Column(DateTime, default=utc_now)
     updated_at = Column(DateTime, default=utc_now)
@@ -286,6 +289,11 @@ def init_db():
             ("wardrobe_signature", "TEXT"),
             ("usage_count", "INTEGER DEFAULT 0"),
             ("created_at", "DATETIME"),
+        ],
+        "production_jobs": [
+            ("input_json", "TEXT DEFAULT '{}'"),
+            ("completed_item_ids_json", "TEXT DEFAULT '[]'"),
+            ("failed_item_ids_json", "TEXT DEFAULT '[]'"),
         ],
         "knowledge_entries": [
             ("genre", "VARCHAR DEFAULT 'all'"),

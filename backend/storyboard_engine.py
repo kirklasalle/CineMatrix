@@ -3,11 +3,38 @@ from providers.base_provider import BaseProvider  # type: ignore
 from genre_vault import get_style_guidance  # type: ignore
 from style_vault import get_style  # type: ignore
 from image_fallback import fallback_visual, is_usable_image_reference, pollinations_url  # type: ignore
+import base64
+import binascii
 import json
 import re
 import logging
+from typing import Tuple
 
 logger = logging.getLogger("storyboard.engine")
+_MAX_REFERENCE_IMAGE_BYTES = 10 * 1024 * 1024
+
+
+def _decode_reference_image(value: Any) -> Tuple[Optional[Tuple[bytes, str]], Optional[str]]:
+    if not isinstance(value, str) or not value:
+        return None, "reference image is not an embedded image"
+    match = re.fullmatch(
+        r"data:(image/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)",
+        value,
+        re.IGNORECASE,
+    )
+    if not match:
+        return None, "reference must be an embedded PNG, JPEG, or WebP image"
+    encoded = match.group(2)
+    if len(encoded) > ((_MAX_REFERENCE_IMAGE_BYTES + 2) // 3) * 4:
+        return None, "reference image exceeds the 10 MB limit"
+    try:
+        image_bytes = base64.b64decode(encoded, validate=True)
+    except (binascii.Error, ValueError):
+        return None, "reference image data is invalid"
+    if not image_bytes or len(image_bytes) > _MAX_REFERENCE_IMAGE_BYTES:
+        return None, "reference image exceeds the 10 MB limit or is empty"
+    return (image_bytes, match.group(1).lower()), None
+
 
 class StoryboardEngine:
     def __init__(self, provider: BaseProvider, knowledge_base=None, allow_cloud_fallback: bool = False):
@@ -239,20 +266,61 @@ Rules:
             f"16:9 cinematic aspect ratio, professional storyboard frame quality."
         )
 
-        # Try provider's native image generation first
+        reference_images: List[Tuple[bytes, str]] = []
+        reference_fallback_reason = None
+        profiles_with_references = [
+            cp.get("turnaround_image") or cp.get("reference_image")
+            for cp in character_profiles or []
+            if cp.get("turnaround_image") or cp.get("reference_image")
+        ][:3]
+        for value in profiles_with_references:
+            decoded, reason = _decode_reference_image(value)
+            if decoded:
+                reference_images.append(decoded)
+            elif reference_fallback_reason is None:
+                reference_fallback_reason = reason
+
+        used_reference_count = 0
         try:
-            result = await self.provider.generate_image(enhanced_prompt)
+            result = None
+            supports_references = self.provider.supports_image_references()
+            if reference_images and supports_references:
+                try:
+                    result = await self.provider.generate_image_with_references(
+                        enhanced_prompt,
+                        reference_images,
+                        aspect_ratio="16:9",
+                    )
+                    used_reference_count = len(reference_images)
+                except Exception as exc:
+                    reference_fallback_reason = "image-conditioned generation failed; retried with text prompt"
+                    logger.warning(
+                        "ENGINE: Reference-conditioned generation failed; retrying without image references: %s",
+                        exc,
+                        exc_info=True,
+                    )
+            elif profiles_with_references and not supports_references:
+                reference_fallback_reason = "configured provider does not support image-conditioned generation"
+
+            if result is None:
+                result = await self.provider.generate_image(enhanced_prompt)
             if isinstance(result, dict):
                 if not is_usable_image_reference(result.get("image_url")):
                     raise ValueError("Provider returned no usable image reference")
-                return result
+                return {
+                    **result,
+                    "reference_images_used": used_reference_count,
+                    "reference_image_fallback_reason": reference_fallback_reason,
+                }
             if not is_usable_image_reference(result):
                 raise ValueError("Provider returned no usable image reference")
             return {
                 "image_url": result,
                 "model_used": "provider-default",
                 "provider": self.provider.get_name(),
-                "attempts": [{"model": "provider-default", "status": "success"}]
+                "attempts": [{"model": "provider-default", "status": "success"}],
+                "reference_images_used": used_reference_count,
+                "reference_image_fallback_reason": reference_fallback_reason,
             }
         except Exception as e:
             fb = self.fallback_visual(enhanced_prompt, label=frame_description[:140])
@@ -271,7 +339,9 @@ Rules:
                 "image_url": fb["image_url"],
                 "model_used": fb["model_used"],
                 "provider": fb["provider"],
-                "attempts": attempts
+                "attempts": attempts,
+                "reference_images_used": 0,
+                "reference_image_fallback_reason": reference_fallback_reason,
             }
 
     async def extract_characters(

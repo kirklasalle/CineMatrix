@@ -7,6 +7,7 @@ containment across API routes, parsers, and media exporters.
 """
 from __future__ import annotations
 
+import hashlib
 import ipaddress
 import math
 import os
@@ -23,6 +24,14 @@ MAX_ZIP_ENTRIES = 500
 MAX_ZIP_MEMBER_BYTES = 10 * 1024 * 1024   # 10 MB per member
 MAX_ZIP_TOTAL_BYTES = 50 * 1024 * 1024    # 50 MB total uncompressed per archive
 MAX_BATCH_FRAMES = max(1, int(os.environ.get("CINEMATRIX_MAX_BATCH_FRAMES", "120")))
+
+
+def stable_seed(value: str, *, modulo: int = 997) -> int:
+    """Return a process-independent integer seed derived from a string value."""
+    if modulo < 1:
+        raise ValueError("modulo must be greater than zero")
+    digest = hashlib.sha256(value.encode("utf-8")).digest()
+    return int.from_bytes(digest[:8], "big") % modulo
 
 
 def wrap_untrusted_xml(tag: str, text: Optional[str], max_chars: int = 8000) -> str:

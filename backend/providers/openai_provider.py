@@ -1,5 +1,5 @@
 from providers.base_provider import BaseProvider, ImageGenerationError  # type: ignore
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 import openai  # type: ignore
 
 
@@ -104,6 +104,63 @@ class OpenAIProvider(BaseProvider):
                 raise ImageGenerationError(f"OpenAI image error on {model}: {reason}", attempts) from e
 
         raise ImageGenerationError("No OpenAI image models available", attempts)
+
+    def supports_image_references(self) -> bool:
+        return True
+
+    async def generate_image_with_references(
+        self,
+        prompt: str,
+        reference_images: List[Tuple[bytes, str]],
+        aspect_ratio: str = "16:9",
+    ) -> Dict[str, Any]:
+        if not reference_images:
+            raise ValueError("At least one reference image is required")
+
+        extension_by_type = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}
+        files = []
+        for index, (image_bytes, media_type) in enumerate(reference_images, start=1):
+            extension = extension_by_type.get(media_type)
+            if not extension:
+                raise ValueError(f"Unsupported reference image type: {media_type}")
+            files.append((f"character-reference-{index}.{extension}", image_bytes, media_type))
+
+        try:
+            response = await self.client.images.edit(
+                model="gpt-image-1",
+                image=files,
+                prompt=prompt,
+                input_fidelity="high",
+                size={"16:9": "1536x1024", "9:16": "1024x1536", "1:1": "1024x1024"}.get(
+                    aspect_ratio, "1536x1024"
+                ),
+                quality="medium",
+                n=1,
+            )
+        except Exception as exc:
+            reason = str(exc)[:120]
+            raise ImageGenerationError(
+                f"OpenAI reference-conditioned image error: {reason}",
+                [{"model": "gpt-image-1", "status": "failed", "reason": reason}],
+            ) from exc
+
+        item = response.data[0]
+        image_url = getattr(item, "url", None)
+        if not image_url and getattr(item, "b64_json", None):
+            image_url = f"data:image/png;base64,{item.b64_json}"
+        if not image_url:
+            raise ImageGenerationError(
+                "OpenAI reference-conditioned image response was empty",
+                [{"model": "gpt-image-1", "status": "failed", "reason": "Empty image response"}],
+            )
+
+        return {
+            "image_url": image_url,
+            "model_used": "gpt-image-1",
+            "provider": "OpenAI",
+            "attempts": [{"model": "gpt-image-1", "status": "success", "reference_images": len(files)}],
+            "reference_images_used": len(files),
+        }
 
     async def verify_connection(self) -> Dict[str, Any]:
         try:

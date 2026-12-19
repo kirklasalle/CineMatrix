@@ -9,6 +9,15 @@ Current status is tracked in [STATUS.md](./STATUS.md). Forward plans live in [RO
 
 ## [Unreleased]
 
+### 🔐 Phase 1 Security & Phase 2 Reliability Remediation (2026-12-19)
+
+- **Phase 1 security hardening:** Added trusted-host validation, browser-origin mutation tokens across routes, bounded Story Doctor inputs, knowledge-base provenance/confidence controls, streamed Greenlight ZIP exports, runtime ElevenLabs voice discovery, and a pinned FFmpeg dependency with a licensing note.
+- **Restart-resumable production jobs (`CRIT-05`):** Extracted batch execution into `ProductionJobService`; persisted frame selections, options, and completion checkpoints; committed frame database results with their checkpoints atomically; resumed queued/interrupted work on startup; retried failed items while skipping completed ones; and retained progress, SSE, and cooperative cancellation.
+- **Character reference conditioning (`CRIT-08`):** Frame generation now sends embedded PNG/JPEG/WebP references to OpenAI `gpt-image-1`; text-only providers and unsupported references explicitly report a prompt-only fallback.
+- **Unified story structure (`CRIT-11`, `CRIT-12`):** Shared act-boundary classification between beat distribution and the narrative arc, and replaced randomized turnaround `hash()` seeds with stable SHA-256-derived seeds.
+- **Scoped architecture plan (`ARCH-01`):** Documented phased router decomposition and added restart, migration, cancellation, reference-conditioning, and act-boundary regressions.
+- **Verification:** All 192 backend tests pass (2 dependency deprecation warnings); 4 frontend tests pass; frontend typecheck/build pass and lint reports 71 warnings.
+
 ### 🎬 Oscar-Caliber Start-to-Finish Production Pipeline & R&D Upgrades (2026-12-18)
 
 - **Guided 6-Stage All-Acts Production Rail (`PROD-01`, `PROD-07`):** Added persistent `ProductionPipelineRail` across all project studios with live stage completion (`GET /projects/{id}/production-status`), **Next Step →** guidance, Act I–III scene jumping, and one-click **Greenlight Pitch Package** download.
