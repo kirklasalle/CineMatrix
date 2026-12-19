@@ -104,8 +104,6 @@ def ensure_backend_running(timeout: float = BACKEND_STARTUP_TIMEOUT):
         "127.0.0.1",
         "--port",
         "8000",
-        "--reload-exclude",
-        "*database*",
     ]
     p = subprocess.Popen(cmd, cwd=BACKEND_DIR)
     processes.append(p)
@@ -297,7 +295,7 @@ def launch_desktop_window(target_url: str):
             url=target_url,
             width=1440,
             height=900,
-            min_size=(1024, 700),
+            maximized=True,
             background_color="#020617",
         )
         webview.start()
@@ -314,8 +312,7 @@ def launch_desktop_window(target_url: str):
         app_flags = [
             browser_exe,
             f"--app={target_url}",
-            "--window-size=1440,900",
-            "--window-position=100,50",
+            "--start-maximized",
             "--name=CineMatrixStudio",
             f"--user-data-dir={BROWSER_PROFILE_DIR}",
             "--no-first-run",

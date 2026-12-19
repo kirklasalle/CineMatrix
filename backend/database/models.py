@@ -3,6 +3,7 @@ CineMatrix Studio — Database Models (Canonical).
 All SQLAlchemy ORM models. Single source of truth.
 """
 import os
+from typing import Optional, Set
 from sqlalchemy import (
     Boolean,
     Column,
@@ -32,6 +33,7 @@ class Project(Base):
     name = Column(String, nullable=False)
     description = Column(Text)
     created_at = Column(DateTime, default=utc_now)
+    project_type = Column(String, nullable=False, default="user", server_default=text("'user'"))
 
     scripts = relationship("Script", back_populates="project")
     frames = relationship("StoryboardFrame", back_populates="project")
@@ -224,11 +226,50 @@ def _set_sqlite_pragmas(dbapi_connection, _connection_record):
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 
-def init_db():
+def _backfill_legacy_project_types(example_filenames: Optional[Set[str]]) -> None:
+    template_conditions = [
+        "name IN (:default_project_name, :sample_project_name)",
+        "description = :legacy_test_description",
+    ]
+    params = {
+        "default_project_name": "New Storyboard Project",
+        "sample_project_name": "Sample Storyboard Project",
+        "legacy_test_description": "t",
+    }
+    if example_filenames:
+        filename_params = {
+            f"example_filename_{index}": filename
+            for index, filename in enumerate(example_filenames)
+        }
+        filename_placeholders = ", ".join(f":{key}" for key in filename_params)
+        template_conditions.insert(
+            0,
+            "id IN (SELECT project_id FROM scripts WHERE filename IN "
+            f"({filename_placeholders}))",
+        )
+        params.update(filename_params)
+
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "UPDATE projects "
+                "SET project_type = CASE WHEN "
+                + " OR ".join(template_conditions)
+                + " THEN 'template' ELSE 'user' END "
+                "WHERE project_type IS NULL"
+            ),
+            params,
+        )
+
+
+def init_db(example_filenames: Optional[Set[str]] = None):
     Base.metadata.create_all(bind=engine)
 
     # Lightweight schema migrations for existing SQLite databases
     migrations = {
+        "projects": [
+            ("project_type", "VARCHAR"),
+        ],
         "scripts": [
             ("script_format", "VARCHAR DEFAULT 'text'"),
             ("version", "INTEGER DEFAULT 1"),
@@ -316,3 +357,5 @@ def init_db():
                         conn.commit()
             except Exception:
                 pass
+
+    _backfill_legacy_project_types(example_filenames)

@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
-import { Clapperboard, Settings, Plus, Bug, Users, Film, Sparkles, Layers, ArrowRight, BookOpen, Mic, Power, CheckCircle, Keyboard } from 'lucide-react'
+import { Clapperboard, Settings, Plus, Bug, Users, Film, Sparkles, Layers, BookOpen, Mic, Power, CheckCircle, Keyboard } from 'lucide-react'
 import { ScriptUploader } from './components/ScriptUploader'
 import { Configuration } from './components/Configuration'
 import { StoryboardGallery } from './components/StoryboardGallery'
@@ -209,10 +209,6 @@ function App() {
         }
     };
 
-    // Calculate aggregated stats
-    const totalFrames = projects.reduce((acc, p) => acc + (p.frame_count || 0), 0);
-    const totalScenes = projects.reduce((acc, p) => acc + (p.scene_count || 0), 0);
-
     // If server is shut down, render safe exit screen
     if (isShutDown) {
         return (
@@ -220,7 +216,7 @@ function App() {
                 <div className="glass-morphism rounded-3xl border border-rose-500/30 bg-slate-900/90 max-w-lg w-full p-8 text-center space-y-6 shadow-2xl shadow-rose-950/50 animate-in zoom-in-95 duration-300">
                     <div className="w-20 h-20 rounded-3xl bg-rose-500/10 border border-rose-500/30 flex items-center justify-center text-rose-400 mx-auto shadow-inner">
                         <Power className="w-10 h-10" />
-                    </div>
+                     </div>
 
                     <div className="space-y-2">
                         <h1 className="text-3xl font-black text-white">CineMatrix Shut Down</h1>
@@ -251,7 +247,7 @@ function App() {
         <div className="min-h-screen bg-slate-950 text-slate-50 flex flex-col selection:bg-indigo-500/30">
             {/* Top Navigation */}
             <header className="border-b border-white/5 bg-slate-900/50 backdrop-blur-xl sticky top-0 z-50">
-                <div className="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between gap-4">
+                <div className="max-w-7xl mx-auto px-4 min-h-16 py-2 flex flex-wrap items-center justify-between gap-2">
                     <button onClick={() => setView('home')} className="flex items-center gap-2.5 hover:opacity-80 transition-opacity shrink-0">
                         <div className="w-9 h-9 rounded-xl bg-indigo-600/20 border border-indigo-500/30 flex items-center justify-center">
                             <Clapperboard className="w-5 h-5 text-indigo-400" />
@@ -262,61 +258,68 @@ function App() {
                         </div>
                     </button>
 
-                    <nav className="flex items-center gap-2 md:gap-4 overflow-x-auto scrollbar-none py-1">
+                    <nav aria-label="Main navigation" className="order-3 basis-full md:order-2 md:basis-auto md:flex-1 min-w-0 flex flex-wrap items-center justify-center gap-1">
                         <button
+                            aria-label="Projects"
                             onClick={() => setView('home')}
-                            className={`text-xs md:text-sm font-bold transition-colors flex items-center gap-1.5 whitespace-nowrap ${view === 'home' || view === 'gallery' || view === 'upload' ? 'text-white bg-white/5 px-3 py-1.5 rounded-xl border border-white/10' : 'text-slate-400 hover:text-white px-2.5 py-1.5'}`}
+                            className={`text-xs md:text-sm font-bold transition-colors flex items-center gap-1.5 whitespace-nowrap ${view === 'home' || view === 'gallery' || view === 'upload' ? 'text-white bg-white/5 px-2 py-1.5 rounded-xl border border-white/10' : 'text-slate-400 hover:text-white px-2 py-1.5'}`}
                         >
                             <Layers className="w-4 h-4 text-indigo-400" />
-                            <span>Projects ({projects.length})</span>
+                            <span className="hidden lg:inline">Projects</span>
                         </button>
 
                         <button
+                            aria-label="Examples"
                             onClick={() => setView('examples')}
-                            className={`text-xs md:text-sm font-bold transition-colors flex items-center gap-1.5 whitespace-nowrap ${view === 'examples' ? 'text-white bg-white/5 px-3 py-1.5 rounded-xl border border-white/10' : 'text-slate-400 hover:text-white px-2.5 py-1.5'}`}
+                            className={`text-xs md:text-sm font-bold transition-colors flex items-center gap-1.5 whitespace-nowrap ${view === 'examples' ? 'text-white bg-white/5 px-2 py-1.5 rounded-xl border border-white/10' : 'text-slate-400 hover:text-white px-2 py-1.5'}`}
                         >
                             <Sparkles className="w-4 h-4 text-amber-400" />
-                            <span>Examples (27)</span>
+                            <span className="hidden lg:inline">Examples</span>
                         </button>
 
                         <button
+                            aria-label="Cast"
                             onClick={() => setView('characters')}
-                            className={`text-xs md:text-sm font-bold transition-colors flex items-center gap-1.5 whitespace-nowrap ${view === 'characters' ? 'text-white bg-white/5 px-3 py-1.5 rounded-xl border border-white/10' : 'text-slate-400 hover:text-white px-2.5 py-1.5'}`}
+                            className={`text-xs md:text-sm font-bold transition-colors flex items-center gap-1.5 whitespace-nowrap ${view === 'characters' ? 'text-white bg-white/5 px-2 py-1.5 rounded-xl border border-white/10' : 'text-slate-400 hover:text-white px-2 py-1.5'}`}
                         >
                             <Users className="w-4 h-4 text-violet-400" />
-                            <span>Cast</span>
+                            <span className="hidden lg:inline">Cast</span>
                         </button>
 
                         <button
+                            aria-label="Table Read"
                             onClick={() => setView('table_read')}
-                            className={`text-xs md:text-sm font-bold transition-colors flex items-center gap-1.5 whitespace-nowrap ${view === 'table_read' ? 'text-white bg-white/5 px-3 py-1.5 rounded-xl border border-white/10' : 'text-slate-400 hover:text-white px-2.5 py-1.5'}`}
+                            className={`text-xs md:text-sm font-bold transition-colors flex items-center gap-1.5 whitespace-nowrap ${view === 'table_read' ? 'text-white bg-white/5 px-2 py-1.5 rounded-xl border border-white/10' : 'text-slate-400 hover:text-white px-2 py-1.5'}`}
                         >
                             <Mic className="w-4 h-4 text-cyan-400" />
-                            <span>Table Read</span>
+                            <span className="hidden lg:inline">Table Read</span>
                         </button>
 
                         <button
+                            aria-label="Story Doctor"
                             onClick={() => setView('story_doctor')}
-                            className={`text-xs md:text-sm font-bold transition-colors flex items-center gap-1.5 whitespace-nowrap ${view === 'story_doctor' ? 'text-white bg-white/5 px-3 py-1.5 rounded-xl border border-white/10' : 'text-slate-400 hover:text-white px-2.5 py-1.5'}`}
+                            className={`text-xs md:text-sm font-bold transition-colors flex items-center gap-1.5 whitespace-nowrap ${view === 'story_doctor' ? 'text-white bg-white/5 px-2 py-1.5 rounded-xl border border-white/10' : 'text-slate-400 hover:text-white px-2 py-1.5'}`}
                         >
                             <BookOpen className="w-4 h-4 text-amber-400" />
-                            <span>Story Doctor</span>
+                            <span className="hidden lg:inline">Story Doctor</span>
                         </button>
 
                         <button
+                            aria-label="Graphic Novel"
                             onClick={() => setView('graphic_novel')}
-                            className={`text-xs md:text-sm font-bold transition-colors flex items-center gap-1.5 whitespace-nowrap ${view === 'graphic_novel' ? 'text-white bg-white/5 px-3 py-1.5 rounded-xl border border-white/10' : 'text-slate-400 hover:text-white px-2.5 py-1.5'}`}
+                            className={`text-xs md:text-sm font-bold transition-colors flex items-center gap-1.5 whitespace-nowrap ${view === 'graphic_novel' ? 'text-white bg-white/5 px-2 py-1.5 rounded-xl border border-white/10' : 'text-slate-400 hover:text-white px-2 py-1.5'}`}
                         >
                             <Sparkles className="w-4 h-4 text-rose-400" />
-                            <span>Graphic Novel</span>
+                            <span className="hidden lg:inline">Graphic Novel</span>
                         </button>
 
                         <button
+                            aria-label="Configuration"
                             onClick={() => setView('config')}
-                            className={`text-xs md:text-sm font-bold transition-colors flex items-center gap-1.5 whitespace-nowrap ${view === 'config' ? 'text-white bg-white/5 px-3 py-1.5 rounded-xl border border-white/10' : 'text-slate-400 hover:text-white px-2.5 py-1.5'}`}
+                            className={`text-xs md:text-sm font-bold transition-colors flex items-center gap-1.5 whitespace-nowrap ${view === 'config' ? 'text-white bg-white/5 px-2 py-1.5 rounded-xl border border-white/10' : 'text-slate-400 hover:text-white px-2 py-1.5'}`}
                         >
                             <Settings className="w-4 h-4 text-slate-400" />
-                            <span>Config</span>
+                            <span className="hidden lg:inline">Config</span>
                         </button>
                     </nav>
 
@@ -324,7 +327,7 @@ function App() {
                     <button
                         onClick={() => setShowNleShortcutsModal(true)}
                         title="Open NLE Keyboard Shortcuts & Studio Hotkeys (?)"
-                        className="flex items-center gap-1.5 text-xs font-bold text-indigo-300 hover:text-white hover:bg-indigo-500/20 px-2.5 py-1.5 rounded-xl border border-indigo-500/20 transition-all shrink-0 ml-1"
+                        className="order-2 md:order-3 flex items-center gap-1.5 text-xs font-bold text-indigo-300 hover:text-white hover:bg-indigo-500/20 px-2.5 py-1.5 rounded-xl border border-indigo-500/20 transition-all shrink-0 ml-1"
                     >
                         <Keyboard className="w-4 h-4 text-indigo-400" />
                         <span className="hidden md:inline">Shortcuts</span>
@@ -335,7 +338,7 @@ function App() {
                     <button
                         onClick={() => setShowShutdownModal(true)}
                         title="Shut down CineMatrix Studio application & backend server"
-                        className="flex items-center gap-1.5 text-xs font-bold text-rose-400 hover:text-rose-300 hover:bg-rose-500/10 px-3 py-1.5 rounded-xl border border-rose-500/20 transition-all shrink-0 ml-1"
+                        className="order-2 md:order-4 flex items-center gap-1.5 text-xs font-bold text-rose-400 hover:text-rose-300 hover:bg-rose-500/10 px-2.5 py-1.5 rounded-xl border border-rose-500/20 transition-all shrink-0 ml-1"
                     >
                         <Power className="w-4 h-4" />
                         <span className="hidden sm:inline">Shutdown</span>
@@ -344,82 +347,32 @@ function App() {
             </header>
 
             {/* Main Application Container */}
-            <main className="flex-1 max-w-7xl mx-auto px-4 py-8 w-full">
+            <main className="flex-1 max-w-7xl mx-auto px-4 py-6 w-full">
                 {view === 'home' && (
-                    <div className="space-y-10 animate-in fade-in duration-500">
-                        {/* Hero Section */}
-                        <div className="text-center space-y-4 py-6">
-                            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-indigo-500/20 bg-indigo-500/10 text-indigo-300 text-xs font-bold uppercase tracking-widest mb-2">
-                                <Sparkles className="w-3.5 h-3.5" />
-                                <span>Cinematic Storyboard &amp; Shot Direction</span>
-                            </div>
-                            <h1 className="text-5xl md:text-6xl font-black tracking-tight bg-gradient-to-b from-white via-slate-100 to-slate-500 bg-clip-text text-transparent">
-                                Directed by Intelligence.
-                            </h1>
-                            <p className="text-slate-400 text-lg max-w-2xl mx-auto leading-relaxed">
-                                Transform screenplays and stage plays into high-impact storyboard presentation decks, camera shot lists, and consistent character profiles.
-                            </p>
-                        </div>
-
-                        {/* Top Telemetry & Stats Counters */}
-                        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                            <div className="glass-morphism rounded-2xl p-4 border border-white/5 bg-slate-900/40">
-                                <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">Saved Projects</p>
-                                <p className="text-2xl font-black text-white mt-1">{projects.length}</p>
-                            </div>
-                            <div className="glass-morphism rounded-2xl p-4 border border-white/5 bg-slate-900/40">
-                                <p className="text-[10px] font-black uppercase tracking-widest text-indigo-400">Frames Rendered</p>
-                                <p className="text-2xl font-black text-indigo-300 mt-1">{totalFrames}</p>
-                            </div>
-                            <div className="glass-morphism rounded-2xl p-4 border border-white/5 bg-slate-900/40">
-                                <p className="text-[10px] font-black uppercase tracking-widest text-amber-400">Total Scenes Parsed</p>
-                                <p className="text-2xl font-black text-amber-300 mt-1">{totalScenes}</p>
-                            </div>
-                            <div className="glass-morphism rounded-2xl p-4 border border-white/5 bg-slate-900/40">
-                                <p className="text-[10px] font-black uppercase tracking-widest text-emerald-400">Sample Library</p>
-                                <p className="text-2xl font-black text-emerald-300 mt-1">27 Scripts</p>
-                            </div>
-                        </div>
-
-                        {/* ── Sample Scripts Quick Learning Banner ────────── */}
-                        <div className="glass-morphism rounded-3xl p-6 md:p-8 border border-indigo-500/20 bg-gradient-to-r from-indigo-950/40 via-slate-900/60 to-purple-950/40 flex flex-col md:flex-row items-center justify-between gap-6">
-                            <div className="space-y-2 text-center md:text-left">
-                                <div className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-400 uppercase tracking-widest">
-                                    <Sparkles className="w-3.5 h-3.5" />
-                                    <span>New User or Need an Example?</span>
-                                </div>
-                                <h3 className="text-xl md:text-2xl font-black text-white">
-                                    Explore the 27 World-Class Sample Scripts
-                                </h3>
-                                <p className="text-xs md:text-sm text-slate-400 max-w-xl leading-relaxed">
-                                    Don't have a screenplay on hand? Choose from our curated catalog across 15-Beat Story Doctor, Table Read casting, 6 Motion Animatics, Graphic Novels, and 9 Cinematic Art Styles.
-                                </p>
-                            </div>
-
-                            <button
-                                onClick={() => setView('examples')}
-                                className="px-6 py-3.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm rounded-2xl transition-all shadow-xl shadow-indigo-600/30 flex items-center gap-2 whitespace-nowrap group shrink-0"
-                            >
-                                <span>Browse Sample Library</span>
-                                <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
-                            </button>
-                        </div>
-
-                        {/* Projects Grid */}
-                        <div className="space-y-6">
-                            <div className="flex items-center justify-between">
+                    <div className="space-y-6 animate-in fade-in duration-500">
+                        <section className="space-y-6">
+                            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                                 <div>
-                                    <h2 className="text-2xl font-black tracking-tight text-white">Project Deck Hub</h2>
-                                    <p className="text-xs text-slate-400">Select a project to view storyboard frames, characters, or export presentations</p>
+                                    <h1 className="text-2xl font-black tracking-tight text-white">User Projects</h1>
+                                    <p className="text-sm text-slate-400">Your screenplays, storyboards, and working projects.</p>
                                 </div>
 
-                                <button
-                                    onClick={handleCreateProject}
-                                    className="bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2.5 rounded-2xl font-bold transition-all shadow-xl shadow-indigo-500/20 flex items-center gap-2 text-sm"
-                                >
-                                    <Plus className="w-4 h-4" />
-                                    <span>New Storyboard</span>
-                                </button>
+                                <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:justify-end">
+                                    <button
+                                        onClick={() => setView('examples')}
+                                        className="w-full sm:w-auto justify-center bg-slate-800 hover:bg-slate-700 text-slate-200 px-4 py-2.5 rounded-xl font-bold transition-all flex items-center gap-2 text-sm border border-white/10"
+                                    >
+                                        <BookOpen className="w-4 h-4" />
+                                        <span>Browse Templates</span>
+                                    </button>
+                                    <button
+                                        onClick={handleCreateProject}
+                                        className="w-full sm:w-auto justify-center bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2.5 rounded-xl font-bold transition-all shadow-xl shadow-indigo-500/20 flex items-center gap-2 text-sm"
+                                    >
+                                        <Plus className="w-4 h-4" />
+                                        <span>New Project</span>
+                                    </button>
+                                </div>
                             </div>
 
                             {projectLoadError && (
@@ -431,45 +384,13 @@ function App() {
                             )}
 
                             {projectLoadError ? null : projects.length === 0 && !loadingProjects ? (
-                                <div className="text-center py-20 rounded-3xl border border-dashed border-white/10 bg-slate-900/20 space-y-4">
-                                    <Film className="w-12 h-12 text-slate-700 mx-auto" />
-                                    <div className="space-y-1">
-                                        <h3 className="text-lg font-bold text-white">No Storyboard Projects Yet</h3>
-                                        <p className="text-sm text-slate-400 max-w-sm mx-auto">
-                                            Upload a screenplay or pick any of our 27 sample scripts to begin immediate multi-modal analysis.
-                                        </p>
-                                    </div>
-                                    <div className="flex items-center justify-center gap-3 pt-2">
-                                        <button
-                                            onClick={() => setView('examples')}
-                                            className="bg-amber-700 hover:bg-amber-800 text-white px-6 py-3 rounded-2xl font-bold transition-all inline-flex items-center gap-2 shadow-lg shadow-amber-600/20"
-                                        >
-                                            <Sparkles className="w-4 h-4" />
-                                            <span>Pick a Sample Script</span>
-                                        </button>
-                                        <button
-                                            onClick={handleCreateProject}
-                                            className="bg-slate-800 hover:bg-slate-700 text-slate-200 px-6 py-3 rounded-2xl font-bold transition-all inline-flex items-center gap-2 border border-white/10"
-                                        >
-                                            <Plus className="w-4 h-4" />
-                                            <span>Upload Your Own</span>
-                                        </button>
-                                    </div>
+                                <div className="text-center py-16 rounded-3xl border border-dashed border-white/10 bg-slate-900/20 space-y-3">
+                                    <Film className="w-10 h-10 text-slate-700 mx-auto" />
+                                    <h2 className="text-lg font-bold text-white">No User Projects Yet</h2>
+                                    <p className="text-sm text-slate-400">Create a new project or copy a sample from Browse Templates.</p>
                                 </div>
                             ) : (
                                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                                    {/* Create New Card */}
-                                    <div
-                                        onClick={handleCreateProject}
-                                        className="rounded-3xl border-2 border-dashed border-white/10 hover:border-indigo-500/50 bg-slate-900/20 hover:bg-slate-900/40 p-6 flex flex-col items-center justify-center text-center cursor-pointer transition-all group min-h-[220px]"
-                                    >
-                                        <div className="w-12 h-12 rounded-2xl bg-indigo-600/10 text-indigo-400 flex items-center justify-center group-hover:scale-110 transition-transform mb-3">
-                                            <Plus className="w-6 h-6" />
-                                        </div>
-                                        <h3 className="text-base font-bold text-white">Start New Project</h3>
-                                        <p className="text-xs text-slate-400 mt-1">Upload script or pick from example library</p>
-                                    </div>
-
                                     {/* Existing Projects */}
                                     {projects.map((project) => (
                                         <ProjectCard
@@ -480,9 +401,9 @@ function App() {
                                             onExportPdf={handleExportDirectPdf}
                                         />
                                     ))}
-                                </div>
+                               </div>
                             )}
-                        </div>
+                        </section>
                     </div>
                 )}
 

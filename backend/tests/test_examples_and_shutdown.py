@@ -51,6 +51,8 @@ def test_create_project_with_example():
     assert data["scene_count"] == 15
     assert "The Alchemist's Horizon" in data["title"]
     assert "project_id" in data
+    listed_projects = client.get("/projects").json()
+    assert any(project["id"] == data["project_id"] for project in listed_projects)
 
 
 def test_load_example_into_existing_project():

@@ -103,7 +103,7 @@ def _verify_session_token(request: Request, *, always_require: bool = False) -> 
 GovernanceEngine.boot_verify()
 
 # ── Database initialization ───────────────────────────────────────────────────
-init_db()
+init_db(example_filenames={example["filename"] for example in list_examples()})
 
 # ── Cinematic Knowledge Base (Second Brain) ───────────────────────────────────
 knowledge_base = CinematicKnowledgeBase(SessionLocal)
@@ -2350,10 +2350,15 @@ async def get_provider_balance(config: ProviderConfig):
 
 @app.get("/projects")
 async def list_projects():
-    """List all saved storyboard projects with summary statistics using grouped aggregates (ARCH-02)."""
+    """List user-owned storyboard projects with summary statistics (ARCH-02)."""
     db = SessionLocal()
     try:
-        projects = db.query(Project).order_by(Project.created_at.desc()).all()
+        projects = (
+            db.query(Project)
+            .filter(Project.project_type == "user")
+            .order_by(Project.created_at.desc())
+            .all()
+        )
         if not projects:
             return []
 
@@ -2410,7 +2415,12 @@ async def list_projects():
 async def create_project(project: ProjectCreate):
     db = SessionLocal()
     try:
-        new_project = Project(id=str(uuid.uuid4()), name=project.name, description=project.description)
+        new_project = Project(
+            id=str(uuid.uuid4()),
+            name=project.name,
+            description=project.description,
+            project_type="user",
+        )
         db.add(new_project)
         db.commit()
         db.refresh(new_project)
@@ -2806,6 +2816,7 @@ async def create_project_with_example(body: dict):
             id=str(uuid.uuid4()),
             name=title,
             description=desc,
+            project_type="user",
         )
         db.add(new_project)
         db.commit()

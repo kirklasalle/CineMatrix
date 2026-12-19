@@ -29,7 +29,7 @@ if not defined CM_PY (
     echo Python found on PATH, if any:
     python --version 2>nul
     pause
-    exit /b 1
+    exit 1
 )
 
 :: 2. First run: create a private environment so system Python stays untouched.
@@ -65,11 +65,11 @@ set "CM_EXIT=%ERRORLEVEL%"
 echo.
 echo CineMatrix Studio session ended.
 pause
-exit /b %CM_EXIT%
+exit %CM_EXIT%
 
 :setup_failed
 echo.
 echo [ERROR] Dependency setup failed. Check your internet connection and the messages above,
 echo then re-run start_cinematrix.bat. Delete the .venv folder to force a clean reinstall.
 pause
-exit /b 1
+exit 1

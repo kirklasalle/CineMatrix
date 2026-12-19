@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { BookOpen, Eye, FileText, Search, Clock, Cpu, ArrowRight, X, RefreshCw } from 'lucide-react';
+import { Eye, FileText, Search, Clock, Cpu, ArrowRight, X, RefreshCw } from 'lucide-react';
 import { API_BASE, apiFetch, getErrorMessage } from '../utils/api';
 import { ApiErrorNotice } from './ApiErrorNotice';
 
@@ -25,6 +25,9 @@ interface ExampleScriptsHubProps {
     onClose?: () => void;
 }
 
+type ExampleType = 'all' | 'templates' | 'scripts';
+type ExampleSort = 'featured' | 'title-asc' | 'title-desc' | 'scenes-desc' | 'scenes-asc';
+
 export const ExampleScriptsHub: React.FC<ExampleScriptsHubProps> = ({
     onSelectExample,
     currentProjectId,
@@ -34,12 +37,17 @@ export const ExampleScriptsHub: React.FC<ExampleScriptsHubProps> = ({
     const [examples, setExamples] = useState<ExampleScriptMeta[]>([]);
     const [loading, setLoading] = useState(true);
     const [selectedCategory, setSelectedCategory] = useState<string>('all');
+    const [selectedType, setSelectedType] = useState<ExampleType>('all');
+    const [selectedFormat, setSelectedFormat] = useState('all');
+    const [selectedGenre, setSelectedGenre] = useState('all');
+    const [sortOrder, setSortOrder] = useState<ExampleSort>('featured');
     const [searchQuery, setSearchQuery] = useState('');
     const [previewScript, setPreviewScript] = useState<ExampleScriptMeta | null>(null);
     const [previewContent, setPreviewContent] = useState<string>('');
     const [previewLoading, setPreviewLoading] = useState(false);
     const [launchingId, setLaunchingId] = useState<string | null>(null);
     const [loadError, setLoadError] = useState<string | null>(null);
+    const [actionError, setActionError] = useState<string | null>(null);
 
     useEffect(() => {
         fetchExamples();
@@ -85,53 +93,76 @@ export const ExampleScriptsHub: React.FC<ExampleScriptsHubProps> = ({
 
     const handleLaunch = async (example: ExampleScriptMeta) => {
         setLaunchingId(example.id);
+        setActionError(null);
         try {
             if (currentProjectId) {
-                // Load into existing project
                 const resp = await apiFetch(`/projects/${currentProjectId}/load-example`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ category: example.category, filename: example.filename }),
                 });
-                if (resp.ok) {
-                    if (onSelectExample) onSelectExample(example, 'load');
-                }
+                if (!resp.ok) throw new Error(`Request failed (HTTP ${resp.status})`);
+                if (onSelectExample) onSelectExample(example, 'load');
             } else {
-                // 1-Click Create new project with example
                 const resp = await apiFetch('/projects/create-with-example', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ category: example.category, filename: example.filename }),
                 });
-                if (resp.ok) {
-                    const data = await resp.json();
-                    if (onSelectExample) onSelectExample({ ...example, id: data.project_id }, 'launch');
-                }
+                if (!resp.ok) throw new Error(`Request failed (HTTP ${resp.status})`);
+                const data = await resp.json();
+                if (onSelectExample) onSelectExample({ ...example, id: data.project_id }, 'launch');
             }
         } catch (err) {
             console.error('Failed to launch example project', err);
+            setActionError(getErrorMessage(err));
         } finally {
             setLaunchingId(null);
             if (previewScript) setPreviewScript(null);
         }
     };
 
+    const formats = Array.from(new Set(examples.map((example) => example.format))).sort();
+    const genres = Array.from(new Set(examples.map((example) => example.genre))).sort();
+
     const filteredExamples = examples.filter((ex) => {
         const matchesCat = selectedCategory === 'all' || ex.category === selectedCategory;
-        const q = searchQuery.toLowerCase();
-        const matchesQuery =
-            !searchQuery ||
-            ex.title.toLowerCase().includes(q) ||
-            ex.genre.toLowerCase().includes(q) ||
-            ex.format.toLowerCase().includes(q) ||
-            ex.target_engine.toLowerCase().includes(q) ||
-            ex.description.toLowerCase().includes(q) ||
-            ex.tags.some((t) => t.toLowerCase().includes(q));
-        return matchesCat && matchesQuery;
+        const isScriptExample = ex.category === 'formats';
+        const matchesType = selectedType === 'all' ||
+            (selectedType === 'scripts' && isScriptExample) ||
+            (selectedType === 'templates' && !isScriptExample);
+        const matchesFormat = selectedFormat === 'all' || ex.format === selectedFormat;
+        const matchesGenre = selectedGenre === 'all' || ex.genre === selectedGenre;
+        const searchableText = [
+            ex.title,
+            ex.genre,
+            ex.format,
+            ex.target_engine,
+            ex.description,
+            ex.filename,
+            ex.category,
+            isScriptExample ? 'script example' : 'project template',
+            ...ex.tags,
+        ].join(' ').toLowerCase();
+        return matchesCat && matchesType && matchesFormat && matchesGenre &&
+            (!searchQuery || searchableText.includes(searchQuery.toLowerCase()));
+    }).sort((a, b) => {
+        switch (sortOrder) {
+            case 'title-asc':
+                return a.title.localeCompare(b.title);
+            case 'title-desc':
+                return b.title.localeCompare(a.title);
+            case 'scenes-desc':
+                return b.scene_count - a.scene_count || a.title.localeCompare(b.title);
+            case 'scenes-asc':
+                return a.scene_count - b.scene_count || a.title.localeCompare(b.title);
+            default:
+                return 0;
+        }
     });
 
     const categoryTabs = [
-        { id: 'all', label: 'All Scripts', count: examples.length },
+        { id: 'all', label: 'All Examples', count: examples.length },
         { id: 'engines', label: 'AI Engines', count: examples.filter((e) => e.category === 'engines').length },
         { id: 'genres', label: 'Cinematic Genres', count: examples.filter((e) => e.category === 'genres').length },
         { id: 'formats', label: 'File Formats', count: examples.filter((e) => e.category === 'formats').length },
@@ -162,17 +193,11 @@ export const ExampleScriptsHub: React.FC<ExampleScriptsHubProps> = ({
             {/* Header / Intro */}
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div>
-                    <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-indigo-500/20 bg-indigo-500/10 text-indigo-300 text-xs font-bold uppercase tracking-widest mb-1.5">
-                        <BookOpen className="w-3.5 h-3.5" />
-                        <span>Interactive Learning &amp; Demo Suite</span>
-                    </div>
-                    <h2 className="text-2xl md:text-3xl font-black tracking-tight text-white">
-                        Sample Scripts Library
-                    </h2>
+                    <h1 className="text-2xl md:text-3xl font-black tracking-tight text-white">Examples &amp; Project Templates</h1>
                     <p className="text-xs md:text-sm text-slate-400">
                         {currentProjectId
-                            ? 'Select any world-class sample script below to load into this project.'
-                            : 'Choose any authentic example script below to jump straight in and learn all features.'}
+                            ? 'Load a sample script into the current project.'
+                            : 'Search script examples and project templates. Copying creates a User Project; examples stay unchanged.'}
                     </p>
                 </div>
 
@@ -194,9 +219,13 @@ export const ExampleScriptsHub: React.FC<ExampleScriptsHubProps> = ({
                 />
             )}
 
-            {/* Category Filter Tabs & Search */}
-            <div className="flex flex-col md:flex-row items-center justify-between gap-4 border-b border-white/5 pb-4">
-                <div className="flex items-center gap-2 overflow-x-auto w-full md:w-auto pb-2 md:pb-0 scrollbar-none">
+            {actionError && (
+                <ApiErrorNotice message={`Unable to use this example. ${actionError}`} />
+            )}
+
+            {/* Category Filters */}
+            <div className="space-y-4 border-b border-white/5 pb-4">
+                <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
                     {categoryTabs.map((tab) => (
                         <button
                             key={tab.id}
@@ -221,24 +250,58 @@ export const ExampleScriptsHub: React.FC<ExampleScriptsHubProps> = ({
                     ))}
                 </div>
 
-                {/* Search Bar */}
-                <div className="relative w-full md:w-72">
-                    <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
-                        type="text"
-                        value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
-                        placeholder="Search 27 sample scripts..."
-                        className="w-full bg-slate-900/80 border border-white/10 rounded-xl pl-9 pr-4 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500/50 transition-colors"
-                    />
-                    {searchQuery && (
-                        <button
-                            onClick={() => setSearchQuery('')}
-                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-white"
-                        >
-                            <X className="w-3.5 h-3.5" />
-                        </button>
-                    )}
+                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-3">
+                    <div className="relative min-w-0 sm:col-span-2 xl:col-span-1">
+                        <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
+                        <input
+                            type="search"
+                            aria-label="Search examples"
+                            value={searchQuery}
+                            onChange={(e) => setSearchQuery(e.target.value)}
+                            placeholder="Search templates and scripts..."
+                            className="w-full bg-slate-900/80 border border-white/10 rounded-xl pl-9 pr-4 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500/50 transition-colors"
+                        />
+                    </div>
+                    <select
+                        aria-label="Example type"
+                        value={selectedType}
+                        onChange={(e) => setSelectedType(e.target.value as ExampleType)}
+                        className="w-full min-w-0 bg-slate-900/80 border border-white/10 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500/50"
+                    >
+                        <option value="all">All types</option>
+                        <option value="templates">Project templates</option>
+                        <option value="scripts">Script examples</option>
+                    </select>
+                    <select
+                        aria-label="Example format"
+                        value={selectedFormat}
+                        onChange={(e) => setSelectedFormat(e.target.value)}
+                        className="w-full min-w-0 bg-slate-900/80 border border-white/10 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500/50"
+                    >
+                        <option value="all">All formats</option>
+                        {formats.map((format) => <option key={format} value={format}>{format.toUpperCase()}</option>)}
+                    </select>
+                    <select
+                        aria-label="Example genre"
+                        value={selectedGenre}
+                        onChange={(e) => setSelectedGenre(e.target.value)}
+                        className="w-full min-w-0 bg-slate-900/80 border border-white/10 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500/50"
+                    >
+                        <option value="all">All genres</option>
+                        {genres.map((genre) => <option key={genre} value={genre}>{genre}</option>)}
+                    </select>
+                    <select
+                        aria-label="Sort examples"
+                        value={sortOrder}
+                        onChange={(e) => setSortOrder(e.target.value as ExampleSort)}
+                        className="w-full min-w-0 bg-slate-900/80 border border-white/10 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500/50"
+                    >
+                        <option value="featured">Featured order</option>
+                        <option value="title-asc">Title: A to Z</option>
+                        <option value="title-desc">Title: Z to A</option>
+                        <option value="scenes-desc">Most scenes</option>
+                        <option value="scenes-asc">Fewest scenes</option>
+                    </select>
                 </div>
             </div>
 
@@ -251,7 +314,20 @@ export const ExampleScriptsHub: React.FC<ExampleScriptsHubProps> = ({
             ) : filteredExamples.length === 0 ? (
                 <div className="text-center py-16 rounded-2xl border border-dashed border-white/10 bg-slate-900/20">
                     <FileText className="w-10 h-10 text-slate-600 mx-auto mb-2" />
-                    <p className="text-sm text-slate-400">No sample scripts found matching "{searchQuery}".</p>
+                    <p className="text-sm text-slate-400">No examples match the selected filters.</p>
+                    <button
+                        onClick={() => {
+                            setSelectedCategory('all');
+                            setSelectedType('all');
+                            setSelectedFormat('all');
+                            setSelectedGenre('all');
+                            setSortOrder('featured');
+                            setSearchQuery('');
+                        }}
+                        className="mt-3 text-xs font-bold text-indigo-300 hover:text-white"
+                    >
+                        Clear filters
+                    </button>
                 </div>
             ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
@@ -261,9 +337,12 @@ export const ExampleScriptsHub: React.FC<ExampleScriptsHubProps> = ({
                             className="glass-morphism rounded-2xl border border-white/5 hover:border-indigo-500/40 bg-slate-900/40 hover:bg-slate-900/70 p-5 flex flex-col justify-between transition-all hover:translate-y-[-2px] group"
                         >
                             <div className="space-y-3">
-                                {/* Badges */}
+                                {/* Type and script metadata */}
                                 <div className="flex items-center justify-between gap-2 flex-wrap">
                                     <div className="flex items-center gap-1.5">
+                                        <span className="text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md border border-indigo-500/20 bg-indigo-500/10 text-indigo-300">
+                                            {ex.category === 'formats' ? 'Script Example' : 'Project Template'}
+                                        </span>
                                         <span
                                             className={`text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md border ${getFormatBadgeColor(
                                                 ex.format
@@ -287,10 +366,6 @@ export const ExampleScriptsHub: React.FC<ExampleScriptsHubProps> = ({
                                     <h3 className="text-base font-black text-white group-hover:text-indigo-300 transition-colors line-clamp-1">
                                         {ex.title}
                                     </h3>
-                                    <div className="flex items-center gap-1.5 text-xs text-indigo-400 font-semibold mt-0.5">
-                                        <Cpu className="w-3.5 h-3.5 shrink-0" />
-                                        <span className="truncate">{ex.target_engine}</span>
-                                    </div>
                                 </div>
 
                                 {/* Description */}
@@ -298,20 +373,10 @@ export const ExampleScriptsHub: React.FC<ExampleScriptsHubProps> = ({
                                     {ex.description}
                                 </p>
 
-                                {/* Tags */}
-                                <div className="flex items-center gap-1 flex-wrap pt-1">
-                                    {ex.tags.slice(0, 3).map((tag) => (
-                                        <span
-                                            key={tag}
-                                            className="text-[9px] font-medium text-slate-500 bg-slate-950/60 px-2 py-0.5 rounded-md"
-                                        >
-                                            #{tag}
-                                        </span>
-                                    ))}
+                                <div className="flex items-center justify-between gap-2 text-[10px] text-slate-500">
+                                    <span className="truncate">{ex.target_engine}</span>
                                     {ex.scene_count > 0 && (
-                                        <span className="text-[9px] font-bold text-amber-400/80 bg-amber-500/10 px-2 py-0.5 rounded-md ml-auto">
-                                            {ex.scene_count} {ex.scene_count === 1 ? 'scene' : 'scenes'}
-                                        </span>
+                                        <span className="shrink-0">{ex.scene_count} {ex.scene_count === 1 ? 'scene' : 'scenes'}</span>
                                     )}
                                 </div>
                             </div>
@@ -339,7 +404,7 @@ export const ExampleScriptsHub: React.FC<ExampleScriptsHubProps> = ({
                                         </>
                                     ) : (
                                         <>
-                                            <span>{currentProjectId ? 'Load into Project' : 'Launch Project'}</span>
+                                            <span>{currentProjectId ? 'Load into Project' : 'Copy to User Projects'}</span>
                                             <ArrowRight className="w-3.5 h-3.5" />
                                         </>
                                     )}
@@ -417,7 +482,7 @@ export const ExampleScriptsHub: React.FC<ExampleScriptsHubProps> = ({
                                         </>
                                     ) : (
                                         <>
-                                            <span>{currentProjectId ? 'Load into Project' : 'Launch with this Script'}</span>
+                                            <span>{currentProjectId ? 'Load into Project' : 'Copy to User Projects'}</span>
                                             <ArrowRight className="w-3.5 h-3.5" />
                                         </>
                                     )}

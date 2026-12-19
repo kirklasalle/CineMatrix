@@ -180,6 +180,23 @@ def test_wait_for_interrupt_returns_when_backend_stops(monkeypatch):
     desktop_launcher.wait_for_interrupt()
 
 
+def test_backend_starts_without_reload_only_options(monkeypatch):
+    launched_args = []
+    monkeypatch.setattr(desktop_launcher, "processes", [])
+    monkeypatch.setattr(desktop_launcher, "backend_processes", [])
+    monkeypatch.setattr(desktop_launcher, "is_server_online", lambda *args, **kwargs: False)
+    monkeypatch.setattr(
+        desktop_launcher.subprocess,
+        "Popen",
+        lambda args, **kwargs: launched_args.extend(args) or _FakeProcess(None),
+    )
+
+    desktop_launcher.ensure_backend_running(timeout=0)
+
+    assert "--reload" not in launched_args
+    assert "--reload-exclude" not in launched_args
+
+
 def test_favicon_reference_resolves_to_a_shipped_file():
     html = (ROOT_DIR / "frontend" / "index.html").read_text(encoding="utf-8")
     icons = re.findall(r'<link[^>]*rel="icon"[^>]*href="/([^"]+)"', html)

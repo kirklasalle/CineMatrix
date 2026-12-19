@@ -41,6 +41,8 @@
 
 | Method | Endpoint | Description |
 |:---|:---|:---|
+| `GET` | `/projects` | List user-owned projects; example templates are excluded. |
+| `POST` | `/projects` | Create an empty user project. |
 | `GET` | `/examples` | Catalog of the 27 sample scripts. Optional `?category=` filter (`formats`, `engines`, `genres`, `spectrum`). |
 | `GET` | `/examples/{category}/{filename}` | Content or preview of one sample script. |
 | `POST` | `/projects/{project_id}/load-example` | Load a sample script into an existing project. Body: `{"category": "...", "filename": "..."}`. |
