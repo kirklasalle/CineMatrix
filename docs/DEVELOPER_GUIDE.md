@@ -160,6 +160,10 @@ cosign verify-blob \
 ```
 
 Pull-request builds intentionally do not sign release packages; signing runs only after the main-branch matrix succeeds.
+The first hosted attempt (`50533103866`) did not start because GitHub reported an account billing lock. After the account is restored, rerun it with:
+```bash
+gh run rerun 50533103866 --repo kirklasalle/CineMatrix
+```
 
 ### 3.3 Release Gate
 No release ships unless all of the following pass from a **clean checkout**:

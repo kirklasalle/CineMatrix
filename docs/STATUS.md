@@ -4,7 +4,7 @@
 **Last updated:** 2026-12-19
 **Current version:** 3.4.0
 **Release channel:** Early Adopter Creator Desktop Release
-**Overall state:** 🟡 **Phase 12 complete; Phase 13 primary-view accessibility review and quality gates complete; Phase 14 packaging and keyless-signing workflows implemented.** First hosted cross-platform/signing run is pending; further component decomposition and modal/transient-state accessibility checks remain.
+**Overall state:** 🟡 **Phase 12 complete; Phase 13 primary-view accessibility review and quality gates complete; Phase 14 packaging and keyless-signing workflows implemented.** Hosted verification is blocked because GitHub reports the account is locked for a billing issue; further component decomposition and modal/transient-state accessibility checks remain.
 
 > This is the single source of truth for "where is CineMatrix right now?".
 > Latest evidence: [Due-Diligence Audit #3, 2026-12-19](./AUDIT_2026-12-19.md). Prior audits: [AUDIT_2026-11-25.md](./AUDIT_2026-11-25.md), [AUDIT_2026-10-16.md](./AUDIT_2026-10-16.md), [AUDIT_2026-10-14.md](./AUDIT_2026-10-14.md). Forward plan: [ROADMAP.md](./ROADMAP.md).
@@ -43,8 +43,8 @@
 | Cross-studio workflows | 🟢 Verified | Streaming persists `Scene` & `Character`; Table Read preserves dialogue cues; `.cbz` & Graphic Novel PDF embed images; batch master reel compiles cleanly without temp file leaks |
 | Performance under load | 🟢 Improved | Blocking PDF/ZIP/CBZ/MP4/Audio/Upload endpoints offloaded via `asyncio.to_thread`; vectorized NumPy audio DSP; SQLite WAL mode |
 | Frontend test coverage | 🟢 Active | 4 unit tests plus 6 Playwright tests covering all primary navigation views, project-backed studios, upload, retry/error recovery, and project-card actions |
-| Cross-platform support | 🟡 Hosted run pending | Windows/macOS/Linux package and PDF verification matrix is configured; first hosted run awaits push to `main` |
-| Artifact signing | 🟡 Hosted run pending | Main-branch CI uses Sigstore keyless signing with GitHub OIDC; no persistent signing credential is needed |
+| Cross-platform support | ⚠ Blocked externally | Workflow `50533103866` could not start runners due to a GitHub account billing lock; rerun after account access is restored |
+| Artifact signing | ⚠ Blocked externally | Sigstore keyless signing is configured without persistent credentials; signing job was skipped because platform runners could not start |
 
 ---
 
@@ -67,7 +67,7 @@
 
 1. **Loopback desktop security model.** CineMatrix is a single-user local studio without multi-user auth. Never expose port 8000 beyond `127.0.0.1`.
 2. **Frontend follow-up (Phase 13).** All seven navigation destinations and key project-backed workflows have passed 14 automated WCAG 2/2.1 A/AA axe scans. Further decomposition and checks for remaining modal/transient UI states remain; automated scans are not a formal conformance certification.
-3. **Release verification (Phase 14).** The Windows/macOS/Linux matrix and keyless signature verification are configured in CI; hosted results are pending its next successful `main` run.
+3. **Release verification (Phase 14).** The Windows/macOS/Linux matrix and keyless signature verification are configured in CI. Run `50533103866` failed before any job started due to GitHub's account billing lock; rerun the workflow after resolving that account issue.
 4. **GPU scheduling.** Deferred; the current runtime has no local GPU inference workload to coordinate.
 5. **RAR `.cbr` archives.** `.cbr` uploads return a clear `400` error requesting `.cbz` (ZIP) repackaging rather than bundling proprietary/unrar binaries.
 
