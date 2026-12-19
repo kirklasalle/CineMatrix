@@ -346,7 +346,7 @@ export const Configuration: React.FC<ConfigurationProps> = ({ onSave }) => {
                 <div className="md:col-span-2 space-y-6">
                     <div className="glass-morphism rounded-3xl p-8 border border-white/5 space-y-8">
                         <div className="space-y-4">
-                            <label className="text-sm font-bold text-slate-500 uppercase tracking-widest flex items-center gap-2">
+                            <label className="text-sm font-bold text-slate-400 uppercase tracking-widest flex items-center gap-2">
                                 <Globe className="w-4 h-4" />
                                 Select Provider
                             </label>
@@ -371,7 +371,7 @@ export const Configuration: React.FC<ConfigurationProps> = ({ onSave }) => {
                                                 }`}
                                         >
                                             <div className="font-bold text-sm">{p.name}</div>
-                                            <div className="text-[10px] text-slate-500 uppercase tracking-tighter">{p.desc}</div>
+                                            <div className="text-[10px] text-slate-400 uppercase tracking-tighter">{p.desc}</div>
                                         </button>
                                     </div>
                                 ))}
@@ -382,7 +382,7 @@ export const Configuration: React.FC<ConfigurationProps> = ({ onSave }) => {
                             {provider !== 'local' && (
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
                                     <div className="space-y-4">
-                                        <label className="text-sm font-bold text-slate-500 uppercase tracking-widest flex items-center gap-2">
+                                        <label className="text-sm font-bold text-slate-400 uppercase tracking-widest flex items-center gap-2">
                                             <Key className="w-4 h-4" />
                                             {provider === 'google' ? 'Google API Key' : provider.charAt(0).toUpperCase() + provider.slice(1) + ' Key'}
                                         </label>
@@ -394,13 +394,13 @@ export const Configuration: React.FC<ConfigurationProps> = ({ onSave }) => {
                                             className="w-full bg-slate-950 border border-white/5 rounded-2xl px-6 py-4 outline-none focus:border-indigo-500/50 focus:ring-1 focus:ring-indigo-500/50 transition-all font-mono text-white"
                                         />
                                         {hasSavedApiKey && !apiKey.trim() && (
-                                            <p className="text-[10px] text-slate-500 italic">
+                                            <p className="text-[10px] text-slate-400 italic">
                                                 A key is already saved for this provider. Leave blank to keep it.
                                             </p>
                                         )}
                                     </div>
                                     <div className="space-y-4">
-                                        <label className="text-sm font-bold text-slate-500 uppercase tracking-widest flex items-center gap-2">
+                                        <label className="text-sm font-bold text-slate-400 uppercase tracking-widest flex items-center gap-2">
                                             <Globe className="w-4 h-4" />
                                             API Endpoint Override
                                         </label>
@@ -429,7 +429,7 @@ export const Configuration: React.FC<ConfigurationProps> = ({ onSave }) => {
 
                             {provider === 'local' && (
                                 <div className="space-y-4">
-                                    <label className="text-sm font-bold text-slate-500 uppercase tracking-widest flex items-center gap-2">
+                                    <label className="text-sm font-bold text-slate-400 uppercase tracking-widest flex items-center gap-2">
                                         <Database className="w-4 h-4" />
                                         Ollama Base URL
                                     </label>
@@ -444,7 +444,7 @@ export const Configuration: React.FC<ConfigurationProps> = ({ onSave }) => {
                             )}
 
                             <div className="space-y-4">
-                                <label className="text-sm font-bold text-slate-500 uppercase tracking-widest flex items-center gap-2">
+                                <label className="text-sm font-bold text-slate-400 uppercase tracking-widest flex items-center gap-2">
                                     <Activity className="w-4 h-4" />
                                     Active Model & Target Endpoint
                                 </label>
@@ -470,7 +470,7 @@ export const Configuration: React.FC<ConfigurationProps> = ({ onSave }) => {
                                             />
                                         )}
                                         {models.length > 0 && (
-                                            <div className="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none flex items-center gap-2 text-slate-500">
+                                            <div className="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none flex items-center gap-2 text-slate-400">
                                                 <Globe className="w-4 h-4" />
                                                 <ChevronDown className="w-4 h-4" />
                                             </div>
@@ -478,7 +478,7 @@ export const Configuration: React.FC<ConfigurationProps> = ({ onSave }) => {
                                     </div>
                                     <div className="flex items-center gap-2 px-4 py-2 bg-slate-900/30 rounded-xl border border-white/5 overflow-hidden">
                                         <div className="w-1.5 h-1.5 rounded-full bg-indigo-500 animate-pulse shrink-0" />
-                                        <code className="text-[10px] text-slate-500 truncate font-mono">
+                                        <code className="text-[10px] text-slate-400 truncate font-mono">
                                             {baseUrl || (
                                                 provider === 'openai' ? 'https://api.openai.com/v1' :
                                                     provider === 'anthropic' ? 'https://api.anthropic.com' :
@@ -491,7 +491,7 @@ export const Configuration: React.FC<ConfigurationProps> = ({ onSave }) => {
                                     </div>
                                 </div>
                                 {provider === 'openrouter' && models.length === 0 && (
-                                    <p className="text-[10px] text-slate-500 italic">
+                                    <p className="text-[10px] text-slate-400 italic">
                                         Tip: Press "Test & Save" to fetch the latest model list from OpenRouter.
                                     </p>
                                 )}
@@ -500,11 +500,11 @@ export const Configuration: React.FC<ConfigurationProps> = ({ onSave }) => {
 
                         {/* ─── Storyboard Art Style Picker ─────────────────────────── */}
                         <div className="space-y-4 border-t border-white/5 pt-6">
-                            <label className="text-sm font-bold text-slate-500 uppercase tracking-widest flex items-center gap-2">
+                            <label className="text-sm font-bold text-slate-400 uppercase tracking-widest flex items-center gap-2">
                                 <Palette className="w-4 h-4" />
                                 Storyboard Art Style
                             </label>
-                            <p className="text-xs text-slate-600">
+                            <p className="text-xs text-slate-400">
                                 Defines the visual language for all generated storyboard frames.
                             </p>
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-72 overflow-y-auto pr-1 styled-scrollbar">
@@ -519,11 +519,11 @@ export const Configuration: React.FC<ConfigurationProps> = ({ onSave }) => {
                                     >
                                         <div className="flex items-center justify-between">
                                             <span className="text-xs font-bold text-white leading-tight">{style.name}</span>
-                                            <span className="text-[9px] uppercase tracking-widest text-slate-600 px-1.5 py-0.5 bg-white/5 rounded-md shrink-0 ml-2">
+                                            <span className="text-[9px] uppercase tracking-widest text-slate-400 px-1.5 py-0.5 bg-white/5 rounded-md shrink-0 ml-2">
                                                 {style.category}
                                             </span>
                                         </div>
-                                        <p className="text-[10px] text-slate-500 leading-snug">{style.desc}</p>
+                                        <p className="text-[10px] text-slate-400 leading-snug">{style.desc}</p>
                                     </button>
                                 ))}
                             </div>
@@ -592,7 +592,7 @@ export const Configuration: React.FC<ConfigurationProps> = ({ onSave }) => {
 
                         <div className="space-y-4">
                             {testStatus === 'idle' && !lastDuration && (
-                                <div className="p-4 rounded-2xl bg-slate-900/50 border border-white/5 text-sm text-slate-500">
+                                <div className="p-4 rounded-2xl bg-slate-900/50 border border-white/5 text-sm text-slate-400">
                                     Run a connection test to verify your configuration.
                                 </div>
                             )}
@@ -640,21 +640,26 @@ export const Configuration: React.FC<ConfigurationProps> = ({ onSave }) => {
 
                         <div className="pt-4 border-t border-white/5 space-y-4">
                             <div className="flex items-center justify-between">
-                                <span className="text-xs font-bold text-slate-500 uppercase tracking-widest">API Activity Log</span>
+                                <span className="text-xs font-bold text-slate-400 uppercase tracking-widest">API Activity Log</span>
                                 <button
                                     onClick={() => setActivityLog([])}
-                                    className="text-[10px] text-slate-600 hover:text-indigo-400 transition-colors uppercase"
+                                    className="text-[10px] text-slate-400 hover:text-indigo-400 transition-colors uppercase"
                                 >
                                     Clear
                                 </button>
                             </div>
-                            <div className="bg-black/40 rounded-2xl p-4 h-48 overflow-y-auto font-mono text-[10px] space-y-1.5 scrollbar-hide">
+                            <div
+                                role="log"
+                                aria-label="API activity log"
+                                tabIndex={0}
+                                className="bg-black/40 rounded-2xl p-4 h-48 overflow-y-auto font-mono text-[10px] space-y-1.5 scrollbar-hide"
+                            >
                                 {activityLog.length === 0 ? (
-                                    <div className="text-slate-700 italic">No activity yet...</div>
+                                    <div className="text-slate-400 italic">No activity yet...</div>
                                 ) : (
                                     activityLog.map((log, i) => (
                                         <div key={i} className={`flex gap-2 ${log.type === 'error' ? 'text-rose-400' : 'text-slate-400'}`}>
-                                            <span className="text-slate-600 shrink-0">[{log.time}]</span>
+                                            <span className="text-slate-400 shrink-0">[{log.time}]</span>
                                             <span className="break-words">{log.msg}</span>
                                         </div>
                                     ))
@@ -675,7 +680,7 @@ export const Configuration: React.FC<ConfigurationProps> = ({ onSave }) => {
                             </div>
                             <div>
                                 <h3 className="text-xl font-bold">Provider Credits</h3>
-                                <p className="text-xs text-slate-500">Live balance from your OpenRouter account</p>
+                                <p className="text-xs text-slate-400">Live balance from your OpenRouter account</p>
                             </div>
                         </div>
                         <button
@@ -691,11 +696,11 @@ export const Configuration: React.FC<ConfigurationProps> = ({ onSave }) => {
                         balanceInfo.status === 'success' ? (
                             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                                 <div className="bg-slate-950/50 border border-white/5 rounded-2xl p-4">
-                                    <div className="text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1">Total Credits</div>
+                                    <div className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1">Total Credits</div>
                                     <div className="text-2xl font-bold text-slate-200">${balanceInfo.credits}</div>
                                 </div>
                                 <div className="bg-slate-950/50 border border-white/5 rounded-2xl p-4">
-                                    <div className="text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1">Usage</div>
+                                    <div className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1">Usage</div>
                                     <div className="text-2xl font-bold text-rose-500">${balanceInfo.usage}</div>
                                 </div>
                                 <div className="bg-slate-950/50 border border-amber-500/20 rounded-2xl p-4 bg-amber-500/5">
@@ -711,7 +716,7 @@ export const Configuration: React.FC<ConfigurationProps> = ({ onSave }) => {
                         )
                     ) : (
                         <div className="py-6 text-center border-2 border-dashed border-white/5 rounded-3xl">
-                            <p className="text-xs text-slate-500 mb-2">Click the refresh icon to fetch your account balance</p>
+                            <p className="text-xs text-slate-400 mb-2">Click the refresh icon to fetch your account balance</p>
                             <button
                                 onClick={handleCheckBalance}
                                 disabled={!apiKey.trim() && !hasSavedApiKey}
@@ -736,10 +741,10 @@ export const Configuration: React.FC<ConfigurationProps> = ({ onSave }) => {
                         </div>
                         <div className="text-left">
                             <h4 className="font-bold text-rose-400">Technical Diagnostics</h4>
-                            <p className="text-[10px] text-slate-500">Advanced troubleshooting and network logs</p>
+                            <p className="text-[10px] text-slate-400">Advanced troubleshooting and network logs</p>
                         </div>
                     </div>
-                    {showDiagnostics ? <ChevronDown className="w-5 h-5 text-slate-600" /> : <ChevronRight className="w-5 h-5 text-slate-600" />}
+                    {showDiagnostics ? <ChevronDown className="w-5 h-5 text-slate-400" /> : <ChevronRight className="w-5 h-5 text-slate-400" />}
                 </button>
 
                 {showDiagnostics && (
@@ -747,7 +752,7 @@ export const Configuration: React.FC<ConfigurationProps> = ({ onSave }) => {
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                             <div className="space-y-4">
                                 <div className="flex items-center justify-between">
-                                    <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest flex items-center gap-2">
+                                    <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-2">
                                         <Terminal className="w-3 h-3" />
                                         Network Request Log
                                     </label>
@@ -760,19 +765,19 @@ export const Configuration: React.FC<ConfigurationProps> = ({ onSave }) => {
                                 </div>
                                 <div className="bg-black/60 rounded-2xl p-4 h-64 overflow-y-auto font-mono text-[9px] border border-white/5 space-y-2">
                                     {networkLogs.length === 0 ? (
-                                        <div className="text-slate-700 italic">Listening for network traffic...</div>
+                                        <div className="text-slate-400 italic">Listening for network traffic...</div>
                                     ) : (
                                         networkLogs.map((log, i) => (
                                             <div key={i} className={`p-2 rounded border border-white/5 ${log.error ? 'bg-rose-500/5 text-rose-400' : 'bg-slate-900/40 text-slate-400'}`}>
                                                 <div className="flex items-center justify-between mb-1">
-                                                    <span className="text-slate-600">[{log.time}]</span>
+                                                    <span className="text-slate-400">[{log.time}]</span>
                                                     <span className={`px-1.5 py-0.5 rounded ${log.error ? 'bg-rose-500/20' : 'bg-indigo-500/20 text-indigo-400'}`}>
                                                         {log.method} {log.status || 'ERR'}
                                                     </span>
                                                 </div>
                                                 <div className="truncate mb-1">{log.url}</div>
                                                 {log.error && <div className="text-rose-500 font-bold">Error: {log.error}</div>}
-                                                {log.duration && <div className="text-[8px] text-slate-600">RTT: {log.duration}</div>}
+                                                {log.duration && <div className="text-[8px] text-slate-400">RTT: {log.duration}</div>}
                                             </div>
                                         ))
                                     )}
@@ -781,25 +786,25 @@ export const Configuration: React.FC<ConfigurationProps> = ({ onSave }) => {
 
                             <div className="space-y-6">
                                 <div className="space-y-4">
-                                    <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest flex items-center gap-2">
+                                    <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-2">
                                         <RefreshCw className="w-3 h-3" />
                                         App Configuration State
                                     </label>
                                     <div className="bg-slate-900/40 rounded-2xl p-4 border border-white/5 space-y-3">
                                         <div className="flex justify-between text-[11px]">
-                                            <span className="text-slate-500">Backend Endpoint</span>
+                                            <span className="text-slate-400">Backend Endpoint</span>
                                             <span className="text-indigo-400 font-mono">{API_BASE}</span>
                                         </div>
                                         <div className="flex justify-between text-[11px]">
-                                            <span className="text-slate-500">Frontend Origin</span>
+                                            <span className="text-slate-400">Frontend Origin</span>
                                             <span className="text-indigo-400 font-mono">{window.location.origin}</span>
                                         </div>
                                         <div className="flex justify-between text-[11px]">
-                                            <span className="text-slate-500">Active Provider</span>
+                                            <span className="text-slate-400">Active Provider</span>
                                             <span className="text-slate-300 font-bold uppercase">{provider}</span>
                                         </div>
                                         <div className="flex justify-between text-[11px]">
-                                            <span className="text-slate-500">Models Cached</span>
+                                            <span className="text-slate-400">Models Cached</span>
                                             <span className="text-slate-300">{models.length}</span>
                                         </div>
                                     </div>

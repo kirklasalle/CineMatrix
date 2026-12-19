@@ -341,6 +341,7 @@ export const TableReadStudio: React.FC<TableReadStudioProps> = ({ projectId, ini
                     <button
                         onClick={() => setSceneNumber(Math.max(1, sceneNumber - 1))}
                         disabled={sceneNumber <= 1}
+                        aria-label="Previous scene"
                         className="p-2 text-slate-400 hover:text-white disabled:opacity-30 rounded-xl hover:bg-white/5"
                     >
                         <SkipBack className="w-4 h-4" />
@@ -349,6 +350,7 @@ export const TableReadStudio: React.FC<TableReadStudioProps> = ({ projectId, ini
                     <button
                         onClick={() => setSceneNumber(Math.min(totalScenes, sceneNumber + 1))}
                         disabled={sceneNumber >= totalScenes}
+                        aria-label="Next scene"
                         className="p-2 text-slate-400 hover:text-white disabled:opacity-30 rounded-xl hover:bg-white/5"
                     >
                         <SkipForward className="w-4 h-4" />
@@ -401,7 +403,7 @@ export const TableReadStudio: React.FC<TableReadStudioProps> = ({ projectId, ini
                                 }}
                             />
                         </div>
-                        <div className="flex items-center justify-between text-[10px] font-mono text-slate-500">
+                        <div className="flex items-center justify-between text-[10px] font-mono text-slate-400">
                             <span>{currentTime.toFixed(1)}s</span>
                             <span>{readthrough.total_duration.toFixed(1)}s Total · {readthrough.cues.length} Cues</span>
                         </div>
@@ -421,6 +423,7 @@ export const TableReadStudio: React.FC<TableReadStudioProps> = ({ projectId, ini
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                         <select
+                            aria-label="Score preset"
                             value={selectedScore}
                             onChange={(e) => setSelectedScore(e.target.value)}
                             className="flex-1 bg-slate-950 border border-white/10 rounded-xl px-3 py-2 text-xs text-white"
@@ -437,6 +440,7 @@ export const TableReadStudio: React.FC<TableReadStudioProps> = ({ projectId, ini
                             ))}
                         </select>
                         <input
+                            aria-label="Score duration in seconds"
                             type="number"
                             min={2}
                             max={60}
@@ -479,6 +483,7 @@ export const TableReadStudio: React.FC<TableReadStudioProps> = ({ projectId, ini
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                         <select
+                            aria-label="Sound effect preset"
                             value={selectedSfx}
                             onChange={(e) => setSelectedSfx(e.target.value)}
                             className="flex-1 bg-slate-950 border border-white/10 rounded-xl px-3 py-2 text-xs text-white"
@@ -496,7 +501,7 @@ export const TableReadStudio: React.FC<TableReadStudioProps> = ({ projectId, ini
                         <button
                             onClick={handleGenerateSfx}
                             disabled={generatingSfx}
-                            className="px-4 py-2 bg-amber-600 hover:bg-amber-700 disabled:opacity-40 text-white rounded-xl text-xs font-bold flex items-center gap-1.5"
+                            className="px-4 py-2 bg-amber-700 hover:bg-amber-800 disabled:opacity-40 text-white rounded-xl text-xs font-bold flex items-center gap-1.5"
                         >
                             {generatingSfx ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Zap className="w-3.5 h-3.5" />}
                             <span>Generate SFX</span>

@@ -1,39 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Image as ImageIcon, Wand2, Download, RefreshCw, Loader2, AlertCircle, Activity, CheckCircle2, XCircle, ArrowRight, Sparkles, Info, Zap, Shield, FileSpreadsheet, FileText, Archive, ChevronDown, Video, Play, Film, X, Camera, Maximize2 } from 'lucide-react';
+import { Image as ImageIcon, Wand2, Download, RefreshCw, Loader2, AlertCircle, Activity, Sparkles, FileSpreadsheet, FileText, Archive, ChevronDown, Video, Play, Film, X, Camera, Maximize2 } from 'lucide-react';
 import { PresentationMode } from './PresentationMode';
 import { API_BASE, apiFetch, getErrorMessage, resolveAssetUrl } from '../utils/api';
 import { ProviderConfig, StoryboardFrame } from '../types';
 import { ApiErrorNotice } from './ApiErrorNotice';
-
-interface Attempt {
-    model: string;
-    status: 'success' | 'failed';
-    reason?: string;
-    note?: string;
-}
-
-interface ImageGenNotification {
-    frameId: string;
-    modelUsed: string;
-    provider: string;
-    attempts: Attempt[];
-    visible: boolean;
-}
-
-interface ImageModelInfo {
-    name: string;
-    status: string;
-    tier: string;
-}
-
-interface ImageStatus {
-    ready: boolean;
-    provider: string;
-    text_model?: string;
-    tier: string;
-    message: string;
-    models_available: ImageModelInfo[];
-}
+import { ImageGenNotification, ImageStatus, StoryboardImageStatus } from './StoryboardImageStatus';
 
 interface StoryboardGalleryProps {
     projectId: string;
@@ -49,7 +20,6 @@ export const StoryboardGallery: React.FC<StoryboardGalleryProps> = ({ projectId,
     const [loadError, setLoadError] = useState<string | null>(null);
     const [notification, setNotification] = useState<ImageGenNotification | null>(null);
     const [imageStatus, setImageStatus] = useState<ImageStatus | null>(null);
-    const [showModelPanel, setShowModelPanel] = useState(false);
     const [streamProgress, setStreamProgress] = useState<{ current: number; total: number } | null>(null);
     const [streamGenre, setStreamGenre] = useState<string | null>(null);
     const [exportingType, setExportingType] = useState<string | null>(null);
@@ -351,179 +321,6 @@ export const StoryboardGallery: React.FC<StoryboardGalleryProps> = ({ projectId,
     };
 
     // ─── Telemetry Bar ──────────────────────────────────────────────
-    const renderImageTelemetry = () => {
-        if (!imageStatus) return null;
-
-        const guaranteedModel = imageStatus.models_available.find(m => m.status === 'ready');
-        const paidModels = imageStatus.models_available.filter(m => m.tier !== 'free');
-
-        return (
-            <div className="mb-8 rounded-2xl border border-white/5 bg-slate-900/60 backdrop-blur-lg overflow-hidden">
-                {/* Top bar */}
-                <div className="flex items-center justify-between px-5 py-3 border-b border-white/5">
-                    <div className="flex items-center gap-3">
-                        <div className={`w-2.5 h-2.5 rounded-full ${imageStatus.ready ? 'bg-emerald-400 shadow-lg shadow-emerald-500/40 animate-pulse' : 'bg-rose-400'}`} />
-                        <span className="text-sm font-bold text-white">
-                            Image Generation {imageStatus.ready ? 'Ready' : 'Unavailable'}
-                        </span>
-                        <span className="text-[10px] font-bold uppercase tracking-widest px-2 py-0.5 rounded-md bg-white/5 text-slate-400">
-                            {imageStatus.provider}
-                        </span>
-                    </div>
-                    <button
-                        onClick={() => setShowModelPanel(!showModelPanel)}
-                        className="text-xs font-bold text-slate-500 hover:text-white transition-colors flex items-center gap-1.5 px-3 py-1.5 rounded-lg hover:bg-white/5"
-                    >
-                        <Activity className="w-3 h-3" />
-                        {showModelPanel ? 'Hide' : 'Show'} Model Chain
-                    </button>
-                </div>
-
-                {/* Expandable model chain */}
-                {showModelPanel && (
-                    <div className="px-5 py-4 space-y-3 border-b border-white/5 animate-in slide-in-from-top-2 duration-300">
-                        <p className="text-[10px] font-bold uppercase tracking-widest text-slate-600 mb-2">
-                            Image Model Priority Chain
-                        </p>
-                        <div className="flex flex-wrap items-center gap-2">
-                            {imageStatus.models_available.map((model, idx) => (
-                                <React.Fragment key={idx}>
-                                    <div className={`
-                                        flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold
-                                        ${model.status === 'ready'
-                                            ? 'bg-emerald-500/10 border border-emerald-500/20 text-emerald-300'
-                                            : 'bg-white/5 border border-white/5 text-slate-400'
-                                        }
-                                    `}>
-                                        {model.status === 'ready' ? (
-                                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-                                        ) : (
-                                            <Zap className="w-3.5 h-3.5 text-slate-500" />
-                                        )}
-                                        <span>{model.name}</span>
-                                        <span className={`
-                                            text-[9px] uppercase tracking-wider px-1.5 py-0.5 rounded-md
-                                            ${model.tier === 'free' ? 'bg-emerald-500/20 text-emerald-400' : 'bg-indigo-500/20 text-indigo-400'}
-                                        `}>
-                                            {model.tier}
-                                        </span>
-                                    </div>
-                                    {idx < imageStatus.models_available.length - 1 && (
-                                        <ArrowRight className="w-3 h-3 text-slate-700 flex-shrink-0" />
-                                    )}
-                                </React.Fragment>
-                            ))}
-                        </div>
-                    </div>
-                )}
-
-                {/* Status summary */}
-                <div className="flex items-center justify-between px-5 py-2.5">
-                    <div className="flex items-center gap-3 text-xs text-slate-500">
-                        <Shield className="w-3.5 h-3.5 text-emerald-500" />
-                        <span>
-                            {guaranteedModel
-                                ? <><span className="text-emerald-400 font-bold">{guaranteedModel.name}</span> guaranteed fallback</>
-                                : 'No guaranteed model'
-                            }
-                            {paidModels.length > 0 && (
-                                <> · {paidModels.length} premium model{paidModels.length > 1 ? 's' : ''} in chain</>
-                            )}
-                        </span>
-                    </div>
-                    <span className="text-[10px] font-bold text-emerald-500 flex items-center gap-1">
-                        <CheckCircle2 className="w-3 h-3" />
-                        IMAGES WILL GENERATE
-                    </span>
-                </div>
-            </div>
-        );
-    };
-
-    // ─── Notification Toast ─────────────────────────────────────────
-    const renderNotification = () => {
-        if (!notification || !notification.visible) return null;
-
-        const isFallback = notification.modelUsed === 'Pollinations.ai';
-
-        return (
-            <div className="fixed bottom-6 right-6 z-50 max-w-md animate-in slide-in-from-bottom-4 fade-in duration-500">
-                <div className={`
-                    rounded-2xl border backdrop-blur-xl shadow-2xl overflow-hidden
-                    ${isFallback
-                        ? 'bg-amber-950/90 border-amber-500/30 shadow-amber-500/10'
-                        : 'bg-emerald-950/90 border-emerald-500/30 shadow-emerald-500/10'
-                    }
-                `}>
-                    <div className={`px-5 py-3 flex items-center justify-between border-b ${isFallback ? 'border-amber-500/20' : 'border-emerald-500/20'
-                        }`}>
-                        <div className="flex items-center gap-2.5">
-                            {isFallback ? (
-                                <div className="w-7 h-7 rounded-full bg-amber-500/20 flex items-center justify-center">
-                                    <Info className="w-4 h-4 text-amber-400" />
-                                </div>
-                            ) : (
-                                <div className="w-7 h-7 rounded-full bg-emerald-500/20 flex items-center justify-center">
-                                    <Sparkles className="w-4 h-4 text-emerald-400" />
-                                </div>
-                            )}
-                            <span className={`text-sm font-bold ${isFallback ? 'text-amber-200' : 'text-emerald-200'}`}>
-                                {isFallback ? 'Model Fallback Active' : 'Image Generated'}
-                            </span>
-                        </div>
-                        <button
-                            onClick={() => setNotification(prev => prev ? { ...prev, visible: false } : null)}
-                            className="text-slate-500 hover:text-white transition-colors text-xs font-bold px-2 py-1 rounded-lg hover:bg-white/5"
-                        >
-                            ✕
-                        </button>
-                    </div>
-
-                    <div className="px-5 py-4 space-y-2.5">
-                        <p className="text-[11px] font-bold uppercase tracking-widest text-slate-500 mb-3">
-                            Model Resolution Chain
-                        </p>
-                        {notification.attempts.map((attempt, idx) => (
-                            <div key={idx} className="flex items-center gap-3">
-                                {attempt.status === 'success' ? (
-                                    <CheckCircle2 className="w-4 h-4 text-emerald-400 flex-shrink-0" />
-                                ) : (
-                                    <XCircle className="w-4 h-4 text-rose-400 flex-shrink-0" />
-                                )}
-                                <div className="flex-1 min-w-0">
-                                    <span className={`text-sm font-semibold ${attempt.status === 'success' ? 'text-white' : 'text-slate-400 line-through'
-                                        }`}>
-                                        {attempt.model}
-                                    </span>
-                                    {attempt.reason && (
-                                        <p className="text-[11px] text-rose-400/80 truncate mt-0.5">{attempt.reason}</p>
-                                    )}
-                                    {attempt.note && (
-                                        <p className="text-[11px] text-emerald-400/80 mt-0.5">{attempt.note}</p>
-                                    )}
-                                </div>
-                                {idx < notification.attempts.length - 1 && attempt.status === 'failed' && (
-                                    <ArrowRight className="w-3 h-3 text-slate-600 flex-shrink-0" />
-                                )}
-                            </div>
-                        ))}
-                    </div>
-
-                    <div className={`px-5 py-3 border-t ${isFallback ? 'border-amber-500/20 bg-amber-950/50' : 'border-emerald-500/20 bg-emerald-950/50'
-                        }`}>
-                        <p className="text-[11px] text-slate-400">
-                            {isFallback ? (
-                                <>Rendered via <span className="font-bold text-amber-300">Pollinations.ai</span> — free community generation. Enable a paid image model for higher quality.</>
-                            ) : (
-                                <>Rendered via <span className="font-bold text-emerald-300">{notification.provider}</span> using <span className="font-bold text-emerald-300">{notification.modelUsed}</span></>
-                            )}
-                        </p>
-                    </div>
-                </div>
-            </div>
-        );
-    };
-
     // ─── Main Render ────────────────────────────────────────────────
     if (showPresentation) return <PresentationMode frames={frames} onClose={() => setShowPresentation(false)} />;
 
@@ -536,6 +333,12 @@ export const StoryboardGallery: React.FC<StoryboardGalleryProps> = ({ projectId,
                     retryLabel="Retry storyboard loading"
                 />
             )}
+            <StoryboardImageStatus
+                imageStatus={imageStatus}
+                notification={notification}
+                showTelemetry={status === 'success'}
+                onDismissNotification={() => setNotification(prev => prev ? { ...prev, visible: false } : null)}
+            />
 
             {/* Header */}
             <div className="flex flex-col md:flex-row items-center justify-between gap-6">
@@ -694,8 +497,6 @@ export const StoryboardGallery: React.FC<StoryboardGalleryProps> = ({ projectId,
             </div>
 
             {/* Image Generation Telemetry Bar */}
-            {status === 'success' && renderImageTelemetry()}
-
             {/* Loading State — with live progress */}
             {status === 'generating' && (
                 <div className="py-20 text-center space-y-6">
@@ -716,7 +517,7 @@ export const StoryboardGallery: React.FC<StoryboardGalleryProps> = ({ projectId,
                                         style={{ width: `${(streamProgress.current / streamProgress.total) * 100}%` }}
                                     />
                                 </div>
-                                <p className="text-slate-500 text-xs font-mono">
+                                <p className="text-slate-400 text-xs font-mono">
                                     {Math.round((streamProgress.current / streamProgress.total) * 100)}%
                                     {streamGenre && ` · ${streamGenre.toUpperCase()}`}
                                 </p>
@@ -729,7 +530,7 @@ export const StoryboardGallery: React.FC<StoryboardGalleryProps> = ({ projectId,
                         ) : (
                             <>
                                 <h3 className="text-xl font-bold">Orchestrating AI Discovery</h3>
-                                <p className="text-slate-500 max-w-sm mx-auto">
+                                <p className="text-slate-400 max-w-sm mx-auto">
                                     Detecting genre, loading cinematic knowledge base...
                                 </p>
                             </>
@@ -936,16 +737,16 @@ export const StoryboardGallery: React.FC<StoryboardGalleryProps> = ({ projectId,
 
                                 <div className="grid grid-cols-2 gap-2 text-[11px]">
                                     <div>
-                                        <p className="text-[9px] font-bold text-slate-500 uppercase tracking-wider">Shot Type</p>
+                                        <p className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">Shot Type</p>
                                         <p className="font-semibold text-slate-200 truncate">{frame.shot_type || 'Medium Shot'}</p>
                                     </div>
                                     <div>
-                                        <p className="text-[9px] font-bold text-slate-500 uppercase tracking-wider">Camera Motion</p>
+                                        <p className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">Camera Motion</p>
                                         <p className="font-semibold text-slate-200 truncate">{frame.camera_movement || 'Static'}</p>
                                     </div>
                                     {frame.lighting && (
                                         <div className="col-span-2">
-                                            <p className="text-[9px] font-bold text-slate-500 uppercase tracking-wider">Lighting</p>
+                                            <p className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">Lighting</p>
                                             <p className="font-semibold text-slate-300 truncate">{frame.lighting}</p>
                                         </div>
                                     )}
@@ -954,7 +755,7 @@ export const StoryboardGallery: React.FC<StoryboardGalleryProps> = ({ projectId,
                                 {/* Director's Note */}
                                 {frame.moment_summary && (
                                     <div className="pt-2 border-t border-white/5">
-                                        <p className="text-[9px] font-bold text-slate-500 uppercase tracking-wider mb-0.5">Director's Note</p>
+                                        <p className="text-[9px] font-bold text-slate-400 uppercase tracking-wider mb-0.5">Director's Note</p>
                                         <p className="text-[10px] text-slate-400 italic leading-relaxed">
                                             &ldquo;{frame.moment_summary}&rdquo;
                                         </p>
@@ -1002,6 +803,7 @@ export const StoryboardGallery: React.FC<StoryboardGalleryProps> = ({ projectId,
                                 <div className="flex items-center gap-1.5">
                                     <div className="relative has-tooltip">
                                         <select
+                                            aria-label={`Camera motion preset for scene ${frame.scene_number}`}
                                             value={frameMotionPresets[frame.id] || frame.motion_preset || 'dolly_in'}
                                             onChange={(e) => setFrameMotionPresets({ ...frameMotionPresets, [frame.id]: e.target.value })}
                                             className="bg-slate-950/80 border border-white/10 rounded-xl px-2 py-2 text-[10px] font-bold text-slate-300 focus:outline-none focus:border-indigo-500"
@@ -1095,7 +897,7 @@ export const StoryboardGallery: React.FC<StoryboardGalleryProps> = ({ projectId,
                         </div>
 
                         <div className="flex items-center justify-between pt-2">
-                            <span className="text-[10px] text-slate-500">16:9 Sub-Pixel Camera Interpolation &middot; 24 FPS HD MP4</span>
+                            <span className="text-[10px] text-slate-400">16:9 Sub-Pixel Camera Interpolation &middot; 24 FPS HD MP4</span>
                             <a
                                 href={activeVideoModal.videoUrl}
                                 download="scene-animatic.mp4"
@@ -1152,7 +954,6 @@ export const StoryboardGallery: React.FC<StoryboardGalleryProps> = ({ projectId,
             )}
 
             {/* Notification Toast */}
-            {renderNotification()}
         </div>
     );
 };

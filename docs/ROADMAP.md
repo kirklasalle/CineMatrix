@@ -118,18 +118,19 @@ Derived from the [October 2026 audit](./AUDIT_2026-10-14.md). These phases take 
 - ✅ **Query efficiency**: `GET /projects` uses grouped counts rather than per-project count queries. `backend/tests/test_project_list_query_budget.py` verifies that the SELECT count remains constant as projects are added.
 
 ### ⚙️ Phase 13: Frontend Quality — *core gates complete; UI refinement remains*
-- ✅ **Automated checks**: 4 Vitest/Testing Library tests and 5 Playwright browser tests; browser coverage includes dashboard navigation, project-load failure/retry, project-card actions, and serious/critical WCAG A/AA audits on the dashboard, project card, and no-project studio/examples views.
+- ✅ **Automated checks**: 4 Vitest/Testing Library tests and 6 Playwright browser tests. Axe runs across all seven primary navigation destinations, the project card, uploader, and project-backed studio states; 14 WCAG 2 A/AA and WCAG 2.1 A/AA page-state scans report no violations.
 - ✅ **Lint and dependency security**: ESLint 10 flat config with `lint:strict` at zero warnings; Vite 8 and the current ESLint toolchain are installed, and `npm audit` reports zero vulnerabilities.
 - ✅ **Shared API/error handling**: Frontend component requests use the shared `apiFetch`/`apiFetchJson` layer; accessible load-error notices and retry behavior now cover the project list and storyboard, with explicit load errors in the other major data views.
-- ✅ **Accessibility fixes**: Corrected contrast failures found by axe in the dashboard, project card, and no-project states for the character, table-read, Story Doctor, and graphic-novel views. Audited views pass with no serious or critical violations; this is not a claim of whole-application WCAG conformance.
-- ⬜ **Remaining UI refinement**: Decompose the largest studio components into smaller presentational units and continue view-by-view accessibility/error-state review. Audits cover selected views only and do not claim whole-application WCAG conformance.
+- ✅ **Accessibility fixes**: Corrected contrast, control-name, and keyboard-scroll issues found by axe across Configuration, Story Doctor, Table Read, Script Upload, the production rail, storyboard frames, and no-project states.
+- ✅ **Component decomposition**: Extracted storyboard image-generation telemetry and notifications into `StoryboardImageStatus.tsx`, reducing `StoryboardGallery.tsx` from 1,082 to 898 lines.
+- ⬜ **Remaining UI refinement**: Continue decomposing other large views and add targeted checks for remaining modal and transient interaction states. The 14 automated scans cover all primary navigation destinations and key project workflows, but do not claim conformance across every possible UI state.
 
 ### 📦 Phase 14: Packaging & Portability — *target v4.0.0*
 - ✅ **Cross-platform launch**: `desktop_launcher.py` discovers browsers on Windows, macOS, and Linux; release bundles include both `start_cinematrix.bat` and `start_cinematrix.sh`.
 - ✅ **Orphaned modules**: the unused `memory_service.py`, `feedback_engine.py`, and `prompt_optimizer.py` have been removed.
 - ✅ **Reproducible unsigned build artifacts**: `build_desktop.py` normalizes archive timestamps/order and emits `CineMatrix-Studio.zip` plus a SHA-256 sidecar. Two consecutive Windows builds produced the same hash; the clean Windows bundle smoke test passed.
-- ⚙ **Cross-platform CI verification**: a Windows/macOS/Linux matrix now runs PDF readback checks, builds twice and compares hashes, launches a clean bundle, and uploads unsigned artifacts. Hosted runner results are pending execution.
-- ⬜ **Signing**: intentionally gated until signing credentials/secrets are configured; no credentials are stored in the repository.
+- ⚙ **Cross-platform CI verification**: a Windows/macOS/Linux matrix runs PDF readback checks, builds twice and compares hashes, launches a clean bundle, and uploads artifacts. Its first hosted run is pending the next push to `main`.
+- ✅ **Artifact signing workflow**: after the platform matrix succeeds on `main`, GitHub Actions uses Sigstore keyless signing via GitHub OIDC to sign and verify each package, then uploads the signature bundles. No long-lived signing key or repository secret is required; hosted execution is pending.
 - ⏸ **GPU scheduling**: deferred because the current runtime has no local GPU Whisper/TTS/diffusion workload to schedule.
 - ⚙ **PDF portability**: the platform matrix generates and parses both storyboard and graphic-novel PDFs. Current ReportLab output uses standard PDF fonts and has no host font-file lookup path.
 
@@ -175,6 +176,6 @@ Derived from the [October 2026 audit](./AUDIT_2026-10-14.md). These phases take 
 ## Technical Governance & Standards
 
 - **Architectural Tenet**: Clean, modular micro-engines with decoupled providers.
-- **Code Quality**: 199 backend tests currently pass, with 4 frontend unit tests and 5 browser tests. The suite exercises parsing, scoring, exporting, APIs, security paths, and selected UI flows; full statement coverage and complete studio-by-studio browser coverage are not claimed.
+- **Code Quality**: 199 backend tests currently pass, with 4 frontend unit tests and 6 browser tests. Browser accessibility coverage spans 14 primary-view/project-state scans; full statement coverage and every transient/modal UI state are not claimed.
 - **Release Gate**: no release ships unless it installs and boots from a clean checkout, the full suite is green, and CI passes on `main`.
 - **Directives**: Governed by the **PRISM Sacred Covenant** and the **10 Permanent Active Directives**.

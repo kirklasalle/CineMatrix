@@ -140,7 +140,7 @@ export const ProductionPipelineRail: React.FC<ProductionPipelineRailProps> = ({
                     {status && (
                         <span className="text-xs font-bold text-white truncate">
                             {status.project_name}
-                            <span className="text-slate-500 font-normal ml-2">
+                            <span className="text-slate-400 font-normal ml-2">
                                 {status.scene_count} scenes · {status.rendered_frame_count}/{status.frame_count} visuals · {status.pacing_grade}
                             </span>
                         </span>
@@ -199,7 +199,7 @@ export const ProductionPipelineRail: React.FC<ProductionPipelineRailProps> = ({
                                 <p className="text-[11px] font-bold leading-tight truncate">
                                     {stage.step}. {stage.label}
                                 </p>
-                                <p className="text-[9px] text-slate-500 truncate">{stage.subtitle}</p>
+                                <p className="text-[9px] text-slate-400 truncate">{stage.subtitle}</p>
                             </div>
                         </button>
                     );

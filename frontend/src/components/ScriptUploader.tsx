@@ -129,9 +129,9 @@ export const ScriptUploader: React.FC<ScriptUploaderProps> = ({ onUploadSuccess,
                             </div>
                         ) : (
                             <div className="flex flex-col items-center gap-2">
-                                <Upload className="w-6 h-6 text-slate-500 group-hover:text-indigo-400 transition-colors" />
+                                <Upload className="w-6 h-6 text-slate-400 group-hover:text-indigo-400 transition-colors" />
                                 <span className="text-sm text-slate-400 font-medium">Click to select script file or drag &amp; drop</span>
-                                <span className="text-[11px] text-slate-600">Max size 20 MB</span>
+                                <span className="text-[11px] text-slate-400">Max size 20 MB</span>
                             </div>
                         )}
                     </label>
@@ -175,7 +175,7 @@ export const ScriptUploader: React.FC<ScriptUploaderProps> = ({ onUploadSuccess,
                                     className="p-3.5 rounded-2xl bg-slate-900/60 hover:bg-indigo-950/40 border border-white/5 hover:border-indigo-500/40 text-left transition-all group flex flex-col justify-between"
                                 >
                                     <div>
-                                        <div className="flex items-center justify-between text-[10px] font-bold text-slate-500 mb-1">
+                                        <div className="flex items-center justify-between text-[10px] font-bold text-slate-400 mb-1">
                                             <span className="text-indigo-400">{s.tag}</span>
                                             <span className="uppercase text-slate-400">{s.format}</span>
                                         </div>
@@ -215,15 +215,15 @@ export const ScriptUploader: React.FC<ScriptUploaderProps> = ({ onUploadSuccess,
                                 'Only craft insights in KB',
                                 'No CineMatrix cloud upload',
                             ].map((point) => (
-                                <div key={point} className="flex items-center gap-1.5 text-[9px] text-slate-500">
+                                <div key={point} className="flex items-center gap-1.5 text-[9px] text-slate-400">
                                     <div className="w-1 h-1 rounded-full bg-indigo-500 shrink-0" />
                                     {point}
                                 </div>
                             ))}
                         </div>
                         <div className="flex items-center gap-1.5 pt-1 border-t border-white/5">
-                            <BookOpen className="w-3 h-3 text-slate-600 shrink-0" />
-                            <span className="text-[9px] text-slate-600">
+                            <BookOpen className="w-3 h-3 text-slate-400 shrink-0" />
+                            <span className="text-[9px] text-slate-400">
                                 Governed by Kirk LaSalle's 10 Laws (Laws 6, 7 &amp; 8 — Privacy, Transparency &amp; Equity)
                             </span>
                         </div>

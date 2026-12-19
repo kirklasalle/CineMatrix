@@ -155,3 +155,63 @@ jobs:
             CineMatrix-Studio.zip
             CineMatrix-Studio.zip.sha256
           if-no-files-found: error
+
+  sign-release-artifacts:
+    name: Keyless Sign Release Packages
+    needs: desktop-package
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    steps:
+      - name: Download Windows package
+        uses: actions/download-artifact@v4
+        with:
+          name: cinematrix-unsigned-windows
+          path: signed/windows
+
+      - name: Download macOS package
+        uses: actions/download-artifact@v4
+        with:
+          name: cinematrix-unsigned-macos
+          path: signed/macos
+
+      - name: Download Linux package
+        uses: actions/download-artifact@v4
+        with:
+          name: cinematrix-unsigned-linux
+          path: signed/linux
+
+      - name: Install Cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab
+        with:
+          cosign-release: v3.1.7
+
+      - name: Sign and verify each package
+        env:
+          SIGNER_IDENTITY: https://github.com/kirklasalle/CineMatrix/.github/workflows/ci.yml@refs/heads/main
+        run: |
+          set -euo pipefail
+          for platform in windows macos linux; do
+            directory="signed/${platform}"
+            archive="${directory}/CineMatrix-Studio.zip"
+            checksum="${directory}/CineMatrix-Studio.zip.sha256"
+            bundle="${archive}.sigstore.json"
+            (cd "${directory}" && sha256sum --check CineMatrix-Studio.zip.sha256)
+            cosign sign-blob --yes --bundle "${bundle}" "${archive}"
+            cosign verify-blob \
+              --bundle "${bundle}" \
+              --certificate-identity "${SIGNER_IDENTITY}" \
+              --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+              "${archive}"
+            test -s "${checksum}"
+          done
+
+      - name: Upload signed release packages and verification bundles
+        uses: actions/upload-artifact@v4
+        with:
+          name: cinematrix-signed-${{ github.sha }}
+          path: signed/*/*
+          if-no-files-found: error

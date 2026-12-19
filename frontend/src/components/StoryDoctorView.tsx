@@ -455,7 +455,7 @@ export const StoryDoctorView: React.FC<StoryDoctorViewProps> = ({ projectId, onJ
                                         {msg.text}
                                     </div>
                                     <div className="flex items-center gap-2 mt-1 px-1">
-                                        <span className="text-[9px] text-slate-600">
+                                        <span className="text-[9px] text-slate-400">
                                             {msg.role === 'user' ? 'Writer' : 'Oscar Story Doctor'}
                                         </span>
                                     </div>
@@ -481,6 +481,7 @@ export const StoryDoctorView: React.FC<StoryDoctorViewProps> = ({ projectId, onJ
                             <button
                                 onClick={handleSendMessage}
                                 disabled={sendingChat || !inputMessage.trim()}
+                                aria-label="Send message to Story Doctor"
                                 className="p-2 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 text-white rounded-xl transition-all"
                             >
                                 <Send className="w-4 h-4" />

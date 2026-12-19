@@ -4,7 +4,7 @@
 **Last updated:** 2026-12-19
 **Current version:** 3.4.0
 **Release channel:** Early Adopter Creator Desktop Release
-**Overall state:** 🟡 **Phase 12 complete; Phase 13 quality gates complete; Phase 14 packaging implemented.** Remaining work is broader studio decomposition/accessibility review, hosted cross-platform CI execution, and release signing once credentials are configured.
+**Overall state:** 🟡 **Phase 12 complete; Phase 13 primary-view accessibility review and quality gates complete; Phase 14 packaging and keyless-signing workflows implemented.** First hosted cross-platform/signing run is pending; further component decomposition and modal/transient-state accessibility checks remain.
 
 > This is the single source of truth for "where is CineMatrix right now?".
 > Latest evidence: [Due-Diligence Audit #3, 2026-12-19](./AUDIT_2026-12-19.md). Prior audits: [AUDIT_2026-11-25.md](./AUDIT_2026-11-25.md), [AUDIT_2026-10-16.md](./AUDIT_2026-10-16.md), [AUDIT_2026-10-14.md](./AUDIT_2026-10-14.md). Forward plan: [ROADMAP.md](./ROADMAP.md).
@@ -20,7 +20,7 @@
 | **Repository** | [`kirklasalle/CineMatrix`](https://github.com/kirklasalle/CineMatrix) |
 | **Backend** | FastAPI 0.139 · Python 3.14 (CI: 3.12) · 74 REST endpoints |
 | **Frontend** | React 18 · TypeScript 5.2 (strict) · Vite 8.4.4 · Tailwind 3 |
-| **Tests** | **199 backend passing** (`pytest`) · **4 frontend unit tests passing** · **5 Playwright browser tests passing** · 0 failing |
+| **Tests** | **199 backend passing** (`pytest`) · **4 frontend unit tests passing** · **6 Playwright browser tests passing** · 0 failing |
 | **Build** | ✅ Typecheck and Vite production build · ✅ `build_desktop.py` bundle with 27 examples · ✅ repeated archive hash is stable |
 | **Lint** | ✅ `lint:strict` passes with 0 warnings |
 | **Dependency audit** | ✅ `npm audit` reports 0 vulnerabilities |
@@ -38,12 +38,13 @@
 | Security & trust boundaries | 🟢 Hardened | Loopback-only binds, `TrustedHostMiddleware`, explicit CORS, mutation session tokens, bounded sensitive inputs, fail-closed `enc:v2:` crypto, `base_url` key-merge guard, SSRF/static-dir guards, ZIP/XML limits, opt-in cloud fallback |
 | Backend test suite | 🟢 Healthy | 199/199 passing (2 dependency deprecation warnings) |
 | Frontend build & typecheck | 🟢 Healthy | Strict TypeScript, clean Vite production build, API keys redacted from App state/debug |
-| Frontend quality | 🟢 Core gates | 4 Vitest tests, 5 Playwright tests, zero-warning strict lint, and serious/critical axe audits pass on the dashboard, project card, and no-project studio/examples views |
+| Frontend quality | 🟢 Primary views audited | 4 Vitest tests, 6 Playwright tests, zero-warning strict lint; 14 axe page-state scans across all primary views/project workflows report no WCAG 2/2.1 A/AA violations |
 | Desktop release bundle | 🟢 Healthy | Ships all 27 examples; clean Windows bundle smoke passes; reproducible `CineMatrix-Studio.zip` and SHA-256 sidecar generated |
 | Cross-studio workflows | 🟢 Verified | Streaming persists `Scene` & `Character`; Table Read preserves dialogue cues; `.cbz` & Graphic Novel PDF embed images; batch master reel compiles cleanly without temp file leaks |
 | Performance under load | 🟢 Improved | Blocking PDF/ZIP/CBZ/MP4/Audio/Upload endpoints offloaded via `asyncio.to_thread`; vectorized NumPy audio DSP; SQLite WAL mode |
-| Frontend test coverage | 🟢 Active | 4 unit tests plus 5 Playwright tests covering dashboard, retry/error recovery, project-card actions, and selected-view axe checks |
-| Cross-platform support | 🟡 Verification queued | Browser discovery and `.bat`/`.sh` launchers are present; Windows/macOS/Linux bundle and PDF verification matrix is configured in CI |
+| Frontend test coverage | 🟢 Active | 4 unit tests plus 6 Playwright tests covering all primary navigation views, project-backed studios, upload, retry/error recovery, and project-card actions |
+| Cross-platform support | 🟡 Hosted run pending | Windows/macOS/Linux package and PDF verification matrix is configured; first hosted run awaits push to `main` |
+| Artifact signing | 🟡 Hosted run pending | Main-branch CI uses Sigstore keyless signing with GitHub OIDC; no persistent signing credential is needed |
 
 ---
 
@@ -65,8 +66,8 @@
 ## 4. Known Remaining Limitations
 
 1. **Loopback desktop security model.** CineMatrix is a single-user local studio without multi-user auth. Never expose port 8000 beyond `127.0.0.1`.
-2. **Frontend follow-up (Phase 13).** Larger studio-component decomposition and full view-by-view accessibility/error-state review remain open; axe audits cover the dashboard and selected views, not the whole application.
-3. **Release signing (Phase 14).** Packages are deliberately unsigned until signing credentials/secrets are configured. The new Windows/macOS/Linux hosted CI matrix has not yet run.
+2. **Frontend follow-up (Phase 13).** All seven navigation destinations and key project-backed workflows have passed 14 automated WCAG 2/2.1 A/AA axe scans. Further decomposition and checks for remaining modal/transient UI states remain; automated scans are not a formal conformance certification.
+3. **Release verification (Phase 14).** The Windows/macOS/Linux matrix and keyless signature verification are configured in CI; hosted results are pending its next successful `main` run.
 4. **GPU scheduling.** Deferred; the current runtime has no local GPU inference workload to coordinate.
 5. **RAR `.cbr` archives.** `.cbr` uploads return a clear `400` error requesting `.cbz` (ZIP) repackaging rather than bundling proprietary/unrar binaries.
 

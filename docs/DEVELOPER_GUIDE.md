@@ -142,9 +142,24 @@ npm run lint:strict # zero-warning CI gate
 npm run typecheck   # tsc --noEmit, strict mode
 npm run test        # Vitest + React Testing Library (4 tests)
 npx playwright install --with-deps chromium
-npm run test:browser # Playwright browser checks (5 tests)
+npm run test:browser # Playwright browser checks (6 tests; includes 14 WCAG A/AA axe scans)
 npm run build       # Vite production bundle
 ```
+
+### 3.3.1 Verify CI-signed desktop packages
+
+On a successful push to `main`, the `sign-release-artifacts` job uploads one artifact containing the Windows, macOS, and Linux ZIPs, SHA-256 files, and Sigstore signature bundles. The main-branch workflow uses [GitHub OIDC](https://docs.github.com/en/actions/concepts/security/openid-connect) for [Sigstore keyless signing](https://docs.sigstore.dev/cosign/signing/overview/); no repository signing key is needed. The signatures are recorded in Sigstore's public transparency log.
+
+To verify a downloaded package (replace the platform directory and filename as needed):
+```bash
+cosign verify-blob \
+  --bundle CineMatrix-Studio.zip.sigstore.json \
+  --certificate-identity https://github.com/kirklasalle/CineMatrix/.github/workflows/ci.yml@refs/heads/main \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  CineMatrix-Studio.zip
+```
+
+Pull-request builds intentionally do not sign release packages; signing runs only after the main-branch matrix succeeds.
 
 ### 3.3 Release Gate
 No release ships unless all of the following pass from a **clean checkout**:

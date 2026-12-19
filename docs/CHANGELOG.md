@@ -12,11 +12,13 @@ Current status is tracked in [STATUS.md](./STATUS.md). Forward plans live in [RO
 ### 📦 Phase 12–14 Reliability, Frontend Quality & Packaging Follow-up (2026-12-19)
 
 - **Phase 12 query budget:** Confirmed `GET /projects` uses grouped counts and added a regression test that verifies SELECT query count stays constant as the project list grows.
-- **Frontend quality gates:** Added Playwright dashboard/retry/accessibility checks; the browser suite now passes 5 tests, alongside 4 Vitest tests. ESLint 10 strict lint passes with zero warnings, typecheck/build pass, and `npm audit` reports zero vulnerabilities.
-- **Shared API and visible errors:** Routed frontend component API traffic through the shared fetch helper, added accessible retry/error notices, and corrected contrast issues reported by axe on the dashboard, project card, and selected no-project views.
+- **Frontend quality gates:** Added Playwright dashboard/retry/accessibility checks; the browser suite now passes 6 tests, alongside 4 Vitest tests. ESLint 10 strict lint passes with zero warnings, typecheck/build pass, and `npm audit` reports zero vulnerabilities.
+- **View-wide accessibility review:** Ran 14 axe WCAG 2/2.1 A/AA scans across all primary navigation destinations, project-backed studios, upload, and project-card states. Fixed discovered text contrast and accessible-name issues; all 14 scans pass without violations.
+- **Studio decomposition:** Extracted storyboard image telemetry and notification UI into `StoryboardImageStatus.tsx`, reducing `StoryboardGallery.tsx` from 1,082 to 898 lines. Further decomposition and checks for modal/transient states remain planned.
+- **Shared API and visible errors:** Routed frontend component API traffic through the shared fetch helper and added accessible retry/error notices across major views.
 - **Reproducible unsigned desktop package:** The builder now normalizes ZIP entry timestamps/order, includes the Unix launcher, emits `CineMatrix-Studio.zip` and a SHA-256 sidecar, and uses `SOURCE_DATE_EPOCH`. Two consecutive Windows builds matched byte-for-byte; a clean Windows bundle smoke test passed.
-- **Cross-platform release verification:** CI now defines Windows/macOS/Linux PDF readback, repeat-build hash comparison, clean bundle launch, and unsigned artifact upload jobs. Hosted matrix results are pending; signing remains gated on external secrets.
-- **Verification:** Backend `pytest` — 199 passed; frontend unit tests — 4 passed; Playwright — 5 passed; `lint:strict`, `typecheck`, `build`, and `npm audit` passed.
+- **Cross-platform release verification and signing:** CI defines Windows/macOS/Linux PDF readback, repeat-build hash comparison, clean bundle launch, and unsigned intermediate artifact upload. On successful `main` builds, Cosign keyless-signs and verifies each package via GitHub OIDC, then uploads signed archives and Sigstore bundles; no long-lived signing secret is required. Hosted results are pending.
+- **Verification:** Backend `pytest` — 199 passed; frontend unit tests — 4 passed; Playwright — 6 passed (14 axe page-state scans); `lint:strict`, `typecheck`, `build`, and `npm audit` passed.
 
 ### 🔐 Phase 1 Security & Phase 2 Reliability Remediation (2026-12-19)
 

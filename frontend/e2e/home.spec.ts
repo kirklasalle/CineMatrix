@@ -31,6 +31,90 @@ async function mockBackend(
             await route.fulfill({ json: {} });
         } else if (url.pathname === '/graphic-novel/layouts' && request.method() === 'GET') {
             await route.fulfill({ json: { layouts: [] } });
+        } else if (url.pathname === '/providers/image-status' && request.method() === 'GET') {
+            await route.fulfill({
+                json: {
+                    ready: true,
+                    provider: 'Test Image Provider',
+                    tier: 'free',
+                    message: 'Ready',
+                    models_available: [{ name: 'Test Model', status: 'ready', tier: 'free' }],
+                },
+            });
+        } else if (url.pathname === '/projects/accessibility-project/production-status') {
+            await route.fulfill({
+                json: {
+                    project_id: 'accessibility-project',
+                    project_name: 'Accessibility Project',
+                    scene_count: 1,
+                    frame_count: 0,
+                    rendered_frame_count: 0,
+                    character_count: 0,
+                    has_animatic_reel: false,
+                    pacing_grade: 'N/A',
+                    act_distribution: { act_1: 0, act_2a: 0, act_2b: 0, act_3: 0 },
+                    stages: {
+                        script_ingested: true,
+                        story_doctor_ready: false,
+                        cast_ready: false,
+                        storyboard_ready: false,
+                        frames_rendered: false,
+                        pitch_ready: false,
+                    },
+                },
+            });
+        } else if (url.pathname === '/projects/accessibility-project' && request.method() === 'GET') {
+            await route.fulfill({
+                json: {
+                    frames: [{
+                        id: 'accessibility-frame',
+                        scene_number: 1,
+                        heading: 'INT. TEST ROOM - DAY',
+                        description: 'A cleanly staged accessibility test frame.',
+                        image_path: null,
+                        shot_type: 'Wide Shot',
+                        intensity_score: 4,
+                        intensity_type: 'steady',
+                        moment_summary: 'The scene begins.',
+                        lens: '35mm',
+                        camera_movement: 'Static',
+                        lighting: 'Soft daylight',
+                    }],
+                },
+            });
+        } else if (url.pathname === '/projects/accessibility-project/characters') {
+            await route.fulfill({ json: [] });
+        } else if (url.pathname === '/projects/accessibility-project/analysis/beat-sheet') {
+            await route.fulfill({ json: { beats: [] } });
+        } else if (url.pathname === '/projects/accessibility-project/analysis/narrative-arc') {
+            await route.fulfill({ json: { arc: [] } });
+        } else if (url.pathname === '/projects/accessibility-project/analysis/coverage') {
+            await route.fulfill({
+                json: {
+                    pacing_grade: 'N/A',
+                    estimated_page_count: 0,
+                    scene_count: 0,
+                    cast_size: 0,
+                    average_intensity: 0,
+                    act_distribution: { act_1: 0, act_2a: 0, act_2b: 0, act_3: 0 },
+                    strengths: [],
+                    recommendations: [],
+                },
+            });
+        } else if (url.pathname === '/projects/accessibility-project/scenes') {
+            await route.fulfill({ json: [] });
+        } else if (url.pathname === '/projects/accessibility-project/readthrough/scene/1') {
+            await route.fulfill({
+                json: {
+                    project_id: 'accessibility-project',
+                    scene_number: 1,
+                    heading: 'INT. TEST ROOM - DAY',
+                    cues: [],
+                    total_duration: 0,
+                },
+            });
+        } else if (url.pathname === '/projects/accessibility-project/graphic-novel/pages') {
+            await route.fulfill({ json: { pages: [] } });
         } else if (url.pathname === '/knowledge/stats') {
             await route.fulfill({ json: {} });
         } else if (url.pathname === '/projects' && request.method() === 'GET') {
@@ -92,21 +176,21 @@ test('exposes accessible project actions and passes the project-card axe audit',
     const results = await new AxeBuilder({ page })
         .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
         .analyze();
-    expect(results.violations.filter(
-        (violation) => violation.impact === 'serious' || violation.impact === 'critical',
-    )).toEqual([]);
+    expect(results.violations).toEqual([]);
 });
 
-test('no-project studio and examples views pass serious/critical axe checks', async ({ page }) => {
+test('no-project studio and examples views pass WCAG A/AA axe checks', async ({ page }) => {
     await mockBackend(page);
     await page.goto('/');
 
-    for (const view of ['Cast', 'Table Read', 'Story Doctor', 'Graphic Novel', 'Examples (27)']) {
+    for (const view of ['Cast', 'Table Read', 'Story Doctor', 'Graphic Novel', 'Examples (27)', 'Config']) {
         await page.getByRole('button', { name: view, exact: true }).click();
         if (view === 'Examples (27)') {
             await expect(page.getByText('Loading sample scripts catalog...')).toHaveCount(0);
         } else if (view === 'Cast') {
             await expect(page.getByText('Create and analyze a project to see its character profiles.')).toBeVisible();
+        } else if (view === 'Config') {
+            await expect(page.getByRole('heading', { name: 'AI Provider Management' })).toBeVisible();
         } else {
             await expect(page.getByRole('heading', { name: 'No Project Selected' })).toBeVisible();
         }
@@ -114,22 +198,76 @@ test('no-project studio and examples views pass serious/critical axe checks', as
         const results = await new AxeBuilder({ page })
             .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
             .analyze();
-        expect(results.violations.filter(
-            (violation) => violation.impact === 'serious' || violation.impact === 'critical',
-        ), `${view} view`).toEqual([]);
+        expect(results.violations.map(({ id, impact, nodes }) => ({
+            id,
+            impact,
+            count: nodes.length,
+            samples: nodes.slice(0, 5).map(({ html, any }) => ({
+                html: html.slice(0, 160),
+                details: any[0]?.data,
+            })),
+        })), `${view} view`).toEqual([]);
     }
 });
 
-test('has no serious or critical WCAG A/AA violations on the dashboard', async ({ page }) => {
+test('project-backed production views pass WCAG A/AA axe checks', async ({ page }) => {
+    const project = {
+        id: 'accessibility-project',
+        name: 'Accessibility Project',
+        description: 'Project-backed studio accessibility check.',
+        created_at: '2026-12-19T00:00:00Z',
+        scene_count: 1,
+        frame_count: 0,
+        rendered_frame_count: 0,
+        character_count: 0,
+        script_filename: 'sample.fountain',
+        script_format: 'fountain',
+    };
+    await mockBackend(page, false, [project]);
+    await page.goto('/');
+    await page.getByRole('button', { name: project.name, exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Storyboard Discovery' })).toBeVisible();
+    await expect(page.getByText('INT. TEST ROOM - DAY')).toBeVisible();
+
+    for (const view of ['upload', 'gallery', 'characters', 'story_doctor', 'table_read', 'graphic_novel']) {
+        const stageLabels: Record<string, string> = {
+            upload: '1. Script & Acts Ingest',
+            gallery: '4. Storyboard & Reel Shots & 24 FPS',
+            characters: '3. Cast & Look-Book Voices & Visuals',
+            story_doctor: '2. Story Doctor Acts I–III',
+            table_read: '5. Table Read & Sound Audio & Score',
+            graphic_novel: '6. Graphic Novel & Pitch Print & Delivery',
+        };
+        await page.getByRole('button', { name: stageLabels[view], exact: true }).click();
+
+        if (view === 'gallery') {
+            const showModelChain = page.getByRole('button', { name: 'Show Model Chain' });
+            await expect(showModelChain).toBeVisible();
+            await showModelChain.click();
+            await expect(page.getByRole('button', { name: 'Hide Model Chain' })).toHaveAttribute('aria-expanded', 'true');
+        }
+
+        const results = await new AxeBuilder({ page })
+            .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+            .analyze();
+        expect(results.violations.map(({ id, impact, nodes }) => ({
+            id,
+            impact,
+            count: nodes.length,
+            samples: nodes.slice(0, 5).map(({ html, any }) => ({
+                html: html.slice(0, 160),
+                details: any[0]?.data,
+            })),
+        })), `${view} project view`).toEqual([]);
+    }
+});
+
+test('dashboard has no WCAG A/AA axe violations', async ({ page }) => {
     await page.goto('/');
     await expect(page.getByRole('heading', { name: 'Directed by Intelligence.' })).toBeVisible();
 
     const results = await new AxeBuilder({ page })
         .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
         .analyze();
-    const seriousViolations = results.violations.filter(
-        (violation) => violation.impact === 'serious' || violation.impact === 'critical',
-    );
-
-    expect(seriousViolations).toEqual([]);
+    expect(results.violations).toEqual([]);
 });
