@@ -148,7 +148,7 @@ jobs:
           sh start_cinematrix.sh --smoke-test </dev/null
 
       - name: Upload Unsigned Reproducible Package
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: cinematrix-unsigned-${{ matrix.platform }}
           path: |
@@ -210,7 +210,7 @@ jobs:
           done
 
       - name: Upload signed release packages and verification bundles
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: cinematrix-signed-${{ github.sha }}
           path: signed/*/*
