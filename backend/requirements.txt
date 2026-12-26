@@ -21,7 +21,7 @@ SQLAlchemy==2.0.51
 # -- AI providers ------------------------------------------------------------
 # NOTE: providers/google_provider.py uses the Google GenAI SDK (`google-genai`).
 openai==2.44.0
-anthropic==0.116.0
+anthropic==2.25.0
 google-genai==2.30.1
 groq==1.5.0
 
